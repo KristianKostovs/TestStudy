@@ -416,6 +416,16 @@
 .course-workspace .workspace-evidence.failed > strong { color: #9d3c2e; }
 .course-workspace .workspace-evidence p { margin: 6px 0 0; }
 .course-workspace .workspace-evidence pre { max-height: 260px; margin: 10px 0 0; overflow: auto; padding: 12px; color: #dce9e0; border-radius: 7px; background: #10251d; font-size: 9px; white-space: pre-wrap; }
+.course-workspace .workspace-evidence.failed > strong { font-size: 1.1rem; }
+.course-workspace .workspace-evidence.failed > p { font-size: 1rem; line-height: 1.6; overflow-wrap: anywhere; }
+.course-workspace .workspace-evidence .workspace-location { font-size: .875rem; }
+.course-workspace .workspace-output-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; margin: .85rem 0; }
+.course-workspace .workspace-output-comparison figure { min-width: 0; margin: 0; }
+.course-workspace .workspace-output-comparison figcaption { color: #463b37; font-size: .875rem; font-weight: 650; }
+.course-workspace .workspace-output-comparison pre { margin: .35rem 0 0; font-size: .9375rem; line-height: 1.5; overflow-wrap: anywhere; }
+.course-workspace .workspace-run-log { margin-top: .85rem; }
+.course-workspace .workspace-run-log summary { cursor: pointer; color: #48574e; font-size: .875rem; }
+.course-workspace .workspace-run-log pre { font-size: .875rem; overflow-wrap: anywhere; }
 .course-workspace .course-content-edit-trigger:hover, .course-workspace .course-content-edit-trigger.overridden { color: #fff; border-color: #25765f; background: #25765f; }
 .course-content-editor-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(19, 31, 26, .58); backdrop-filter: blur(4px); }
 .course-content-editor { width: min(680px, 100%); max-height: min(760px, calc(100vh - 48px)); overflow: auto; padding: 22px; color: #26342e; border: 1px solid #bfd2ca; border-radius: 14px; background: #fbfcfb; box-shadow: 0 28px 80px rgba(18, 35, 28, .28); }

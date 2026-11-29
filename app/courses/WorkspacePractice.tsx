@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { explainVerification, type VerificationResult } from "./verification-feedback";
 
 const bridgeOrigin = "http://127.0.0.1:4317";
 
@@ -11,18 +12,7 @@ export type WorkspacePracticeConfig = {
   exerciseFile?: string;
   symbol?: string;
   verification?: string;
-};
-
-type VerificationResult = {
-  exerciseId: string;
-  ok: boolean;
-  workspacePath: string;
-  command: string;
-  exitCode: number | null;
-  durationMs: number;
-  stdout: string;
-  stderr: string;
-  hint: string;
+  expectedError?: string;
 };
 
 export default function WorkspacePractice({ config, downloadHref, onVerification }: {
@@ -75,6 +65,8 @@ export default function WorkspacePractice({ config, downloadHref, onVerification
     }
   }
 
+  const failure = result?.exerciseId === config.exerciseId
+    ? explainVerification(result, config.exerciseFile, config.expectedError) : undefined;
   return <section className="workspace-practice" aria-label={config.exerciseFile ? `${config.title} · 本机练习` : "可运行项目技术样板"}>
     {config.exerciseFile ? <>
       <p className="workspace-task">{config.requirement}</p>
@@ -96,11 +88,26 @@ export default function WorkspacePractice({ config, downloadHref, onVerification
     {bridgeReady === null && <p className="workspace-status">正在检查本地课程连接器…</p>}
     {bridgeReady === false && <div className="workspace-offline"><strong>本地课程连接器尚未运行</strong><p>先在 TestStudy 仓库双击“启动本地Codex学习站.command”，再刷新页面。你仍可下载 ZIP 手动打开。</p></div>}
     {message && <p className="workspace-status" role="status">{message}</p>}
-    {result && <div className={`workspace-evidence ${result.ok ? "passed" : "failed"}`} role="status">
-      <strong>{result.ok ? "✓ 真实测试已通过" : "测试尚未通过"}</strong>
-      <p><code>{result.command}</code> · 退出码 {result.exitCode ?? "无"} · {result.durationMs} ms</p>
-      <p>{result.hint}</p>
-      {(result.stdout || result.stderr) && <pre><code>{[result.stdout, result.stderr].filter(Boolean).join("\n")}</code></pre>}
+    {result?.exerciseId === config.exerciseId && <div className={`workspace-evidence ${result.ok ? "passed" : "failed"}`} role="status">
+      <strong>{failure?.title ?? "✓ 真实测试已通过"}</strong>
+      {failure ? <>
+        <p>{failure.reason}</p>
+        {failure.location ? <>
+          <p className="workspace-location">{failure.location.file.startsWith("tests/") ? "测试位置" : "报错位置"}　<code>{failure.location.file}</code> 第 {failure.location.line} 行</p>
+          {failure.location.code && <pre><code>{failure.location.code}</code></pre>}
+        </> : config.exerciseFile && <p className="workspace-location">练习文件　<code>{config.exerciseFile}</code></p>}
+        {failure.comparison && <div className="workspace-output-comparison">
+          {([["本关要求的输出", failure.comparison.expected], ["你的实际输出", failure.comparison.actual]] as const).map(([label, lines]) =>
+            <figure key={label}><figcaption>{label} · {lines.length} 行</figcaption>
+              <pre><code>{lines.length ? lines.map((line) => line || "（空行）").join("\n") : "（没有输出）"}</code></pre>
+            </figure>)}
+        </div>}
+        <p className="workspace-next"><b>接下来怎么做</b>　{failure.next}</p>
+      </> : <p>{result.hint}</p>}
+      <details className="workspace-run-log"><summary>查看运行日志</summary>
+        <p><code>{result.command}</code> · 验证退出码 {result.exitCode ?? "无"} · {result.durationMs} ms</p>
+        {(result.stdout || result.stderr) && <pre><code>{[result.stdout, result.stderr].filter(Boolean).join("\n")}</code></pre>}
+      </details>
     </div>}
   </section>;
 }

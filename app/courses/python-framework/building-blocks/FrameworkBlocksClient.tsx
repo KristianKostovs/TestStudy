@@ -161,6 +161,7 @@ export default function FrameworkBlocksClient() {
                   title: block.title,
                   requirement: block.task,
                   exerciseFile: `exercises/${block.file}`,
+                  expectedError: block.errorExpected,
                 }}
                 downloadHref="/downloads/python-framework-blocks.zip"
               />
