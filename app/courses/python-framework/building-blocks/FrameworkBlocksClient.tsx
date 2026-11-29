@@ -5,6 +5,7 @@ import LearningStepNav from "../../LearningStepNav";
 import BlueprintPracticeEditor, { blueprintDraftKey } from "../../BlueprintPracticeEditor";
 import WorkspacePractice from "../../WorkspacePractice";
 import { flowData, frameworkBlocks, frameworkConnections, type FrameworkBlock } from "./block-data";
+import { hasStockIncreaseAssertion } from "./stock-assertion.mjs";
 import "./building-blocks.css";
 
 const courseId = "python-framework-blocks";
@@ -32,7 +33,7 @@ function browserCheck(blockId: number, draft: string): BrowserCheck {
     trace = ["adjust_stock(10, -2) → 8", "adjust_stock(10, 5) → 15"];
   } else if (blockId === 3) {
     checks.push([!/NotImplementedError/.test(draft), "移除 TODO 的 NotImplementedError"]);
-    checks.push([/assert\s+adjust_stock\s*\(\s*10\s*,\s*5\s*\)\s*==\s*15/.test(draft), "增加 10 + 5 == 15 的断言"]);
+    checks.push([hasStockIncreaseAssertion(draft), "用 assert 检查 adjust_stock(10, 5) 的结果是否等于 15，可以先把结果存进变量"]);
     checks.push([/print\s*\(\s*["']两项检查通过["']\s*\)/.test(draft), "显示“两项检查通过”"]);
     output = "两项检查通过";
     trace = ["第一项：10 + (-2) == 8", "第二项：10 + 5 == 15", "两个断言通过后显示完成提示"];

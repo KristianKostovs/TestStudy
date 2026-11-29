@@ -6,10 +6,32 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import ts from "typescript";
+import { hasStockIncreaseAssertion } from "../app/courses/python-framework/building-blocks/stock-assertion.mjs";
 
 const source = await readFile(new URL("../app/courses/python-framework/building-blocks/block-data.ts", import.meta.url), "utf8");
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
 const { frameworkBlocks, flowData } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+
+test("第三块的网页检查接受直接断言和先保存结果再断言", () => {
+  const block = frameworkBlocks.find(({ id }) => id === 3);
+  assert.ok(hasStockIncreaseAssertion(block.solution));
+  const twoLines = "actual = adjust_stock(10,5)\nassert actual==15";
+  const draft = block.solution.replace("assert adjust_stock(10, 5) == 15", twoLines);
+  assert.ok(hasStockIncreaseAssertion(draft));
+  assert.ok(hasStockIncreaseAssertion("balance = adjust_stock(10, 5)\n# 检查库存\nassert (15 == balance)"));
+
+  for (const invalid of [
+    block.starter,
+    "actual = adjust_stock(10+5)\nassert actual == 15",
+    "actual = adjust_stock(10, 5)\nassert another == 15",
+    "actual = adjust_stock(10, 5)\nactual = 15\nassert actual == 15",
+    "assert actual == 15\nactual = adjust_stock(10, 5)",
+    "assert adjust_stock(10, 5) == 150",
+    "# assert adjust_stock(10, 5) == 15",
+  ]) {
+    assert.equal(hasStockIncreaseAssertion(invalid), false, invalid);
+  }
+});
 
 test("八块积木的完整例子均可运行，输出与讲解一致", async () => {
   const directory = await mkdtemp(join(tmpdir(), "framework-blocks-"));
