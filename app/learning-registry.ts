@@ -325,10 +325,10 @@ export const learningModules: LearningModule[] = [
     id: "python-framework",
     sigil: "PY",
     title: "Python 框架基础",
-    subtitle: "从数据、函数和 pytest，走到声明式 Runner 与架构边界。",
+    subtitle: "用同一份库存代码练习 pytest，从第一条断言走到接口回归。",
     status: "active",
     sourceIds: ["foundation.python", "foundation.pytest", "radar.python_releases", "radar.python_peps", "radar.pytest_changelog", "project.python_framework"],
-    roadmap: ["数据与函数", "可变对象与异常", "模块与导入", "类型与 Protocol", "pytest 生命周期", "YAML 与 Pydantic", "反射与 Runner", "HTTPX 与 Mock", "架构边界", "声明式 Boss 链路"],
+    roadmap: ["库存脚本与第一条测试", "超扣异常与收尾", "参数化与失败重跑", "库存报告与断言差异", "fixture 与独立库存", "YAML 与 Pydantic", "库存动作与请求组装", "HTTPX 与三种响应", "monkeypatch 与库存筛选", "清零与服务故障回归"],
     updateRule: "本地工具链提供实战；Python、pytest 官方变化补充基础与进阶能力。",
   },
   {

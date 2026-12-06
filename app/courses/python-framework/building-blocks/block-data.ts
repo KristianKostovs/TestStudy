@@ -251,11 +251,11 @@ export const frameworkBlocks: FrameworkBlock[] = [
 
 export const frameworkConnections = [
   { plain: "选择并执行动作的循环", name: "Runner", role: "按顺序调度动作、保存结果与检查。它不是新的 Python 语法。", href: "/courses/python-framework/chapters/3#level-7" },
-  { plain: "保存当前库存的普通字典", name: "Context", role: "存本次流程的数据。每次运行新建，避免前后用例串数据。", href: "/courses/python-framework/chapters/1#level-2" },
-  { plain: "从名字找到函数的字典", name: "Registry", role: "限制可以执行的动作。先用字典理解，再按需要学习动态导入。", href: "/courses/python-framework/chapters/3#level-7" },
+  { plain: "保存当前库存的普通字典", name: "Context", role: "存本次流程的数据。每次运行新建，避免前后用例串数据。", href: "/courses/python-framework/chapters/3#level-7" },
+  { plain: "从名字找到函数的字典", name: "Registry", role: "用动作名找到已登记的函数，遇到未知动作时给出明确提示。", href: "/courses/python-framework/chapters/3#level-7" },
   { plain: "文件里的输入与步骤", name: "JSON / YAML", role: "它们是数据格式。改成 YAML 后仍要读成 Python 字典与列表，再交给 Runner。", href: "/courses/python-framework/chapters/2#level-6" },
-  { plain: "执行测试并报告断言失败", name: "pytest", role: "帮助发现测试、执行断言并报告结果；不需要每个项目自己再造一套。", href: "/courses/python-framework/chapters/2#level-5" },
+  { plain: "执行测试并报告断言失败", name: "pytest", role: "从一条库存流程开始，分别报告每条用例的结果，还能只重跑失败项。", href: "/courses/python-framework/chapters/1#level-1" },
   { plain: "资源准备和结束后的释放", name: "fixture", role: "pytest 的 fixture 可以把资源生命周期组织起来；具体释放逻辑仍由代码定义。", href: "/courses/python-framework/chapters/2#level-5" },
-  { plain: "把统一参数转交给具体调用", name: "Adapter", role: "当动作不再计算内存库存，而要调用已有接口函数时，适配函数整理参数、执行调用并统一结果。", href: "/courses/python-framework/chapters/3#level-9" },
+  { plain: "把统一参数转交给具体调用", name: "Adapter", role: "当动作不再计算内存库存，而要调用已有接口函数时，适配函数整理参数、执行调用并统一结果。", href: "/courses/python-framework/chapters/3#level-7" },
   { plain: "把内存计算换成真实 HTTP 调用", name: "HTTPX / Mock", role: "对外调用是另一个边界。先用 Mock 学失败与清理，再在授权环境验证真实结果。", href: "/courses/python-framework/chapters/3#level-8" },
 ];

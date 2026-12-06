@@ -56,16 +56,18 @@ const completionOptions: Completion[] = [
 
 const levelCompletionOptions: Readonly<Record<number, Completion[]>> = {
   1: [
-    { label: "get_by_path", type: "function", apply: "get_by_path(data, \"data.flowNo\")", detail: "本关固定函数" },
-    { label: "path.split", type: "method", apply: "path.split(\".\")", detail: "把点路径逐段拆开" },
+    { label: "make_cases", type: "function", apply: 'make_cases()["chain"]', detail: "第 8 块的三步流程" },
+    { label: "run_flow", type: "function", apply: "run_flow(flow)", detail: "运行一条完整的库存用例" },
+    { label: "report", type: "variable", apply: 'report["steps"]', detail: "本次运行记录的步骤" },
   ],
   2: [
-    { label: "deepcopy", type: "function", apply: "deepcopy(fixture)", detail: "递归复制嵌套可变对象" },
-    { label: "try-finally", type: "keyword", apply: "try:\n    pass\nfinally:\n    cleanup()", detail: "无论成功失败都清理" },
+    { label: "deepcopy", type: "function", apply: "deepcopy(flow)", detail: "递归复制流程和步骤" },
+    { label: "pytest.raises", type: "function", apply: 'pytest.raises(ValueError, match="库存不足")', detail: "检查异常类型和消息" },
+    { label: "capsys", type: "variable", apply: "capsys.readouterr().out", detail: "读取这次运行的标准输出" },
   ],
   3: [
-    { label: "import_module", type: "function", apply: "import_module(module_name)", detail: "按字符串导入模块" },
-    { label: "resolve_callable", type: "function", apply: "resolve_callable(\"math:sqrt\")", detail: "本关固定函数" },
+    { label: "@pytest.mark.parametrize", type: "keyword", apply: '@pytest.mark.parametrize("name, expected", [("chain", 15)])', detail: "每组参数都是一条独立的用例" },
+    { label: "make_cases", type: "function", apply: "make_cases()[name]", detail: "按名称取得库存流程" },
   ],
   4: [
     { label: "@dataclass", type: "keyword", apply: "@dataclass\nclass ActionResult:\n    success: bool", detail: "数据类模板" },
@@ -75,7 +77,7 @@ const levelCompletionOptions: Readonly<Record<number, Completion[]>> = {
   ],
   5: [
     { label: "@pytest.fixture", type: "keyword", apply: "@pytest.fixture\ndef api_client():\n    client = FakeHttpClient()\n    yield client\n    client.close()", detail: "yield fixture 模板" },
-    { label: "@pytest.mark.parametrize", type: "keyword", apply: "@pytest.mark.parametrize(\"status\", [710, 720])", detail: "生成两条测试节点" },
+    { label: "@pytest.mark.parametrize", type: "keyword", apply: "@pytest.mark.parametrize(\"amount, expected\", [(-2, 8), (5, 15)])", detail: "生成两条测试节点" },
   ],
   6: [
     { label: "BaseModel", type: "class", detail: "Pydantic v2 数据模型" },
@@ -83,7 +85,7 @@ const levelCompletionOptions: Readonly<Record<number, Completion[]>> = {
     { label: "ValidationError", type: "class", detail: "模型校验失败异常" },
   ],
   7: [
-    { label: "signature", type: "function", apply: "signature(handler)", detail: "读取 callable 参数签名" },
+    { label: "adapters", type: "variable", apply: "adapters[name](entry, context)", detail: "取出登记的动作函数并执行" },
     { label: "run_entry", type: "function", apply: "run_entry(entry, adapters, context)", detail: "本关固定 Runner 入口" },
   ],
   8: [
@@ -91,9 +93,9 @@ const levelCompletionOptions: Readonly<Record<number, Completion[]>> = {
     { label: "json.loads", type: "function", apply: "json.loads(request.content)", detail: "解析 HTTPX 请求体" },
   ],
   9: [
-    { label: "query_rows", type: "function", apply: "query_rows(connection, sql, params)", detail: "Provider 层入口" },
+    { label: "monkeypatch", type: "variable", apply: 'monkeypatch.setattr(source, "query_inventory", fake_query)', detail: "临时替换库存查询" },
     { label: "capture_inventory_snapshot", type: "function", apply: "capture_inventory_snapshot(provider, sku_id)", detail: "共享 Action 入口" },
-    { label: "select_legal_after_sale_sku", type: "function", apply: "select_legal_after_sale_sku(rows, constraints)", detail: "需求层筛选规则" },
+    { label: "select_available_sku", type: "function", apply: "select_available_sku(rows, 10)", detail: "需求层筛选规则" },
   ],
   10: [
     { label: "common_flow", type: "property", apply: "common_flow:\n  setup: []\n  steps: []\n  assertions: []\n  teardown:\n    always: []", detail: "Boss 战 YAML 骨架" },

@@ -1,89 +1,55 @@
 export const referenceAnswers: Readonly<Record<number, string>> = {
-  1: `def get_by_path(data: dict, path: str):
-    current = data
-    for part in path.split("."):
-        if not isinstance(current, dict) or part not in current:
-            raise KeyError(f"找不到字段: {path}")
-        current = current[part]
-    return current
+  1: `from runner import run_flow
+from stock_cases import make_cases
 
 
-response = {
-    "success": True,
-    "data": {"flowNo": "FLOW-710"},
-}
-
-assert get_by_path(response, "data.flowNo") == "FLOW-710"
-assert response == {"success": True, "data": {"flowNo": "FLOW-710"}}
-
-try:
-    get_by_path({}, "data.flowNo")
-except KeyError as error:
-    assert "data.flowNo" in str(error)`,
-  2: `import pytest
-from copy import deepcopy
-
-
-def make_fixture():
-    return {"request": {"businessStatus": 710}}
-
-
-def test_shallow_copy_reproduces_pollution():
-    fixture = make_fixture()
-    case_a = dict(fixture)
-    case_b = dict(fixture)
-    case_a["request"]["businessStatus"] = 720
-    assert case_b["request"]["businessStatus"] == 720
-
-
-def test_deepcopy_isolates_and_cleanup_always_runs():
-    fixture = make_fixture()
-    case_a = deepcopy(fixture)
-    case_b = deepcopy(fixture)
-    cleanup_log = []
-
-    with pytest.raises(RuntimeError):
-        try:
-            case_a["request"]["businessStatus"] = 720
-            raise RuntimeError("模拟接口调用失败")
-        finally:
-            cleanup_log.append("client.close")
-
-    assert case_b["request"]["businessStatus"] == 710
-    assert cleanup_log == ["client.close"]`,
-  3: `from importlib import import_module
-
+def test_chain():
+    flow = make_cases()["chain"]
+    report = run_flow(flow)
+    assert report["available"] == 15
+    assert len(report["steps"]) == 3
+    assert report["steps"][-1] == {"before": 13, "after": 15}`,
+  2: `from copy import deepcopy
 import pytest
+from runner import run_flow
+from stock_cases import make_cases
 
 
-def resolve_callable(ref: str):
-    module_name, function_name = ref.split(":", 1)
-    module = import_module(module_name)
-    handler = getattr(module, function_name)
-    if not callable(handler):
-        raise TypeError(f"{ref} 不可调用")
-    return handler
+def test_shallow_copy_shares_steps():
+    flow = make_cases()["chain"]
+    first = flow.copy()
+    second = flow.copy()
+    first["steps"][0]["amount"] = -20
+    assert second["steps"][0]["amount"] == -20
 
 
-def test_resolve_real_function():
-    assert resolve_callable("math:sqrt")(9) == 3
+def test_oversell_isolated(capsys):
+    flow = make_cases()["chain"]
+    first = deepcopy(flow)
+    second = deepcopy(flow)
+    first["steps"][0]["amount"] = -20
+    with pytest.raises(ValueError, match="库存不足"):
+        run_flow(first)
+    assert capsys.readouterr().out == "收尾\\n"
+    assert second["steps"][0]["amount"] == -2
+    assert run_flow(second)["available"] == 15`,
+  3: `import pytest
+from runner import run_flow
+from stock_cases import make_cases
 
 
-def test_missing_module():
-    with pytest.raises(ModuleNotFoundError):
-        resolve_callable("missing_package:run")
-
-
-def test_missing_function():
-    with pytest.raises(AttributeError):
-        resolve_callable("math:missing_function")
-
-
-def test_rejects_non_callable_attribute():
-    with pytest.raises(TypeError):
-        resolve_callable("math:pi")`,
+@pytest.mark.parametrize("name, expected", [
+    ("chain", 15),
+    ("restock", 15),
+    ("clear", 0),
+])
+def test_stock(name, expected):
+    flow = make_cases()[name]
+    report = run_flow(flow)
+    assert report["available"] == expected`,
   4: `from dataclasses import dataclass, field
 from typing import Any
+from runner import adjust_stock
 
 
 @dataclass
@@ -97,41 +63,40 @@ class ActionResult:
 
 def adjust_stock_action(sku_id: str, adjust_amount: int) -> ActionResult:
     request = {"skuId": sku_id, "adjustAmount": adjust_amount}
-    response = {
-        "success": True,
-        "data": {"flowNo": "FLOW-001", "remainingStock": 90},
-    }
+    remaining = adjust_stock(10, adjust_amount)
+    response = {"success": True, "data": {"remainingStock": remaining}}
     return ActionResult(
-        success=response["success"],
-        request=request,
-        response=response,
-        outputs={
-            "flow_no": response["data"]["flowNo"],
-            "remaining_stock": response["data"]["remainingStock"],
-        },
-        side_effects=[
-            f"库存发生变化：sku={sku_id}，adjustAmount={adjust_amount}"
-        ],
+        success=response["success"], request=request, response=response,
+        outputs={"sku": sku_id, "available": remaining},
+        side_effects=[f"{sku_id} 库存变化 {adjust_amount}"],
     )
 
 
-result = adjust_stock_action("SKU-001", -10)
-assert result.success is True
-assert result.outputs["flow_no"] == "FLOW-001"
+def test_result():
+    result = adjust_stock_action("SKU-001", -2)
+    assert result.success is True
+    assert result.outputs == {"sku": "SKU-001", "available": 8}
 
-first = ActionResult(success=True)
-second = ActionResult(success=True)
-first.outputs["flow_no"] = "ONLY-FIRST"
-first.side_effects.append("ONLY-FIRST")
-assert second.outputs == {}
-assert second.side_effects == []`,
+
+def test_independent_results():
+    first = ActionResult(success=True)
+    second = ActionResult(success=True)
+    first.outputs["available"] = 0
+    first.side_effects.append("已清零")
+    assert second.outputs == {}
+    assert second.side_effects == []`,
   5: `import pytest
+from runner import adjust_stock
 
 
 class FakeHttpClient:
-    def __init__(self, base_url: str):
-        self.base_url = base_url
+    def __init__(self):
+        self.available = 10
         self.closed = False
+
+    def adjust(self, amount):
+        self.available = adjust_stock(self.available, amount)
+        return self.available
 
     def close(self):
         self.closed = True
@@ -139,17 +104,19 @@ class FakeHttpClient:
 
 @pytest.fixture
 def api_client():
-    client = FakeHttpClient(base_url="https://example.test")
+    client = FakeHttpClient()
     yield client
     client.close()
     assert client.closed is True
 
 
-@pytest.mark.parametrize("status", [710, 720])
-def test_status(api_client, status):
+@pytest.mark.parametrize("amount, expected", [(-2, 8), (5, 15)])
+def test_adjust(api_client, amount, expected):
     assert api_client.closed is False
-    assert status in (710, 720)`,
+    assert api_client.available == 10
+    assert api_client.adjust(amount) == expected`,
   6: `import pytest
+import yaml
 from pydantic import BaseModel, ValidationError, model_validator
 
 
@@ -166,60 +133,64 @@ class FlowEntry(BaseModel):
 
 
 def test_action_entry_is_valid():
-    entry = FlowEntry(action="fixture.resolve", save_as="fixture")
-    assert entry.action == "fixture.resolve"
+    row = yaml.safe_load("action: stock.adjust\\nsave_as: result")
+    assert FlowEntry(**row).action == "stock.adjust"
 
 
 def test_request_entry_is_valid():
-    entry = FlowEntry(request={"method": "GET", "url": "/stock"})
-    assert entry.request["method"] == "GET"
+    row = yaml.safe_load("request: {method: POST, url: /stock/adjust}")
+    assert FlowEntry(**row).request["url"] == "/stock/adjust"
 
 
 def test_empty_entry_is_rejected():
+    row = yaml.safe_load("save_as: result")
     with pytest.raises(ValidationError, match="必须声明 action 或 request"):
-        FlowEntry()`,
-  7: `def run_entry(entry, adapters, context):
-    action_name = entry["action"]
-    if action_name not in adapters:
-        raise KeyError(f"未绑定 action: {action_name}")
+        FlowEntry(**row)`,
+  7: `import pytest
 
-    result = adapters[action_name](entry, context)
+
+def run_entry(entry, adapters, context):
+    name = entry["action"]
+    if name not in adapters:
+        raise KeyError(f"未绑定 action: {name}")
+    result = adapters[name](entry, context)
     if entry.get("save_as"):
         context[entry["save_as"]] = result
     return result
 
 
 def resolve_fixture(entry, context):
-    return {"skuId": "SKU-001", "available": 100}
+    return {"skuId": "SKU-001", "available": 10}
 
 
 def build_request(entry, context):
     fixture = context["resolved_fixture"]
-    return {"skuId": fixture["skuId"], "adjustAmount": -10}
+    return {"skuId": fixture["skuId"], "adjustAmount": entry["amount"]}
 
 
-adapters = {
-    "fixture.resolve": resolve_fixture,
-    "request.build": build_request,
-}
-context = {}
+adapters = {"fixture.resolve": resolve_fixture, "request.build": build_request}
 
-run_entry(
-    {"action": "fixture.resolve", "save_as": "resolved_fixture"},
-    adapters,
-    context,
-)
-request = run_entry(
-    {"action": "request.build", "save_as": "request"},
-    adapters,
-    context,
-)
 
-assert request == {"skuId": "SKU-001", "adjustAmount": -10}
-assert context["request"] == request`,
+@pytest.fixture
+def context():
+    return {}
+
+
+def test_build_request(context):
+    assert context == {}
+    run_entry({"action": "fixture.resolve", "save_as": "resolved_fixture"}, adapters, context)
+    run_entry({"action": "request.build", "amount": -2, "save_as": "request"}, adapters, context)
+    assert context["request"] == {"skuId": "SKU-001", "adjustAmount": -2}
+
+
+def test_unknown_action(context):
+    assert context == {}
+    with pytest.raises(KeyError, match="stock.unknown"):
+        run_entry({"action": "stock.unknown"}, adapters, context)
+    assert context == {}`,
   8: `import json
-
 import httpx
+import pytest
 
 
 def handler(request: httpx.Request):
@@ -229,91 +200,87 @@ def handler(request: httpx.Request):
     payload = json.loads(request.content)
     assert payload["skuId"] == "SKU-001"
     amount = payload["adjustAmount"]
-
+    assert type(amount) is int
     if amount == 500:
-        return httpx.Response(500, json={
-            "success": False,
-            "code": "SYSTEM_ERROR",
-            "message": "server error",
-        })
-    if amount > 100:
-        return httpx.Response(200, json={
-            "success": False,
-            "code": "A4500",
-            "msg": "库存不足",
-        })
-    return httpx.Response(200, json={
-        "success": True,
-        "data": {"flowNo": "FLOW-001"},
-    })
+        return httpx.Response(500, json={"success": False, "code": "SYSTEM_ERROR"})
+    if amount == 101:
+        return httpx.Response(200, json={"success": False, "code": "A4500"})
+    assert amount == 10
+    return httpx.Response(200, json={"success": True, "data": {"flowNo": "FLOW-001"}})
 
 
-transport = httpx.MockTransport(handler)
-with httpx.Client(transport=transport, timeout=2.0) as client:
-    success = client.post(
+@pytest.fixture
+def api_client():
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        yield client
+
+
+@pytest.mark.parametrize("amount, status, success, code", [
+    pytest.param(10, 200, True, "FLOW-001", id="success"),
+    pytest.param(500, 500, False, "SYSTEM_ERROR", id="http_error"),
+    pytest.param(101, 200, False, "A4500", id="business_error"),
+])
+def test_adjust(api_client, amount, status, success, code):
+    response = api_client.post(
         "https://example.test/stock/adjust",
-        json={"skuId": "SKU-001", "adjustAmount": 10},
+        json={"skuId": "SKU-001", "adjustAmount": amount},
     )
-    http_error = client.post(
-        "https://example.test/stock/adjust",
-        json={"skuId": "SKU-001", "adjustAmount": 500},
-    )
-    business_error = client.post(
-        "https://example.test/stock/adjust",
-        json={"skuId": "SKU-001", "adjustAmount": 101},
-    )
-
-assert success.status_code == 200
-assert success.json()["success"] is True
-assert success.json()["data"]["flowNo"] == "FLOW-001"
-assert http_error.status_code == 500
-assert http_error.json()["code"] == "SYSTEM_ERROR"
-assert business_error.status_code == 200
-assert business_error.json()["success"] is False
-assert business_error.json()["code"] == "A4500"`,
-  9: `# [Provider]
-def query_rows(connection, sql, params):
-    """只负责连接、参数化 SQL 和返回结果；不理解售后规则。"""
-    return connection.execute(sql, params).fetchall()
+    assert response.status_code == status
+    body = response.json()
+    assert body["success"] is success
+    if success:
+        assert body["data"]["flowNo"] == code
+    else:
+        assert body["code"] == code`,
+  9: `from typing import Protocol
+import pytest
 
 
-# [Shared Action]
-def capture_inventory_snapshot(provider, sku_id):
-    """多个需求都会复用的稳定动作：按 sku_id 获取库存快照。"""
+class StockProvider(Protocol):
+    def query_inventory(self, sku_id: str) -> list[dict]: ...
+
+
+class InventoryProvider:
+    def query_inventory(self, sku_id):
+        raise RuntimeError("测试时请提供本地库存数据")
+
+
+def capture_inventory_snapshot(provider: StockProvider, sku_id):
     return provider.query_inventory(sku_id)
 
 
-# [Requirement]
-def select_legal_after_sale_sku(rows, constraints):
-    """当前售后需求特有：根据库存、占用和风险约束选择 SKU。"""
-    candidates = [
-        row for row in rows
-        if row["available"] >= constraints["minimum_available"]
-        and row["locked"] is False
-    ]
-    if not candidates:
-        raise LookupError("没有满足本售后场景约束的 SKU")
-    return candidates[0]
+def select_available_sku(rows, minimum):
+    for row in rows:
+        if row["available"] >= minimum and row["locked"] is False:
+            return row
+    raise LookupError("没有可用库存")
 
 
-# 依赖方向：Requirement -> Shared Action -> Provider
-# Provider 不应导入或调用 select_legal_after_sale_sku，
-# 因为“选哪个 SKU”是会随需求变化的业务决策。
+@pytest.fixture
+def provider(monkeypatch):
+    source = InventoryProvider()
 
-
-class FakeProvider:
-    def query_inventory(self, sku_id):
+    def fake_query(sku_id):
         assert sku_id == "SKU-001"
         return [
-            {"skuId": sku_id, "available": 80, "locked": False},
-            {"skuId": sku_id, "available": 120, "locked": False},
+            {"skuId": sku_id, "available": 15, "locked": True},
+            {"skuId": sku_id, "available": 8, "locked": False},
+            {"skuId": sku_id, "available": 10, "locked": False},
         ]
 
+    monkeypatch.setattr(source, "query_inventory", fake_query)
+    return source
 
-rows = capture_inventory_snapshot(FakeProvider(), "SKU-001")
-selected = select_legal_after_sale_sku(rows, {"minimum_available": 100})
-assert selected["available"] == 120
-assert selected["locked"] is False`,
+
+def test_available(provider):
+    rows = capture_inventory_snapshot(provider, "SKU-001")
+    assert select_available_sku(rows, 10) == rows[2]
+
+
+def test_unavailable(provider):
+    rows = capture_inventory_snapshot(provider, "SKU-001")
+    with pytest.raises(LookupError, match="没有可用库存"):
+        select_available_sku(rows, 11)`,
   10: `# ===== requirements/BOSS_01/requirement_cases.yaml =====
 name: boss_01_after_sale
 common_flow:
@@ -361,7 +328,7 @@ class ActionResult:
 def resolve_fixture(entry, context):
     return ActionResult(
         success=True,
-        outputs={"skuId": "SKU-001", "available": 100},
+        outputs={"skuId": "SKU-001", "available": 10},
     )
 
 
@@ -387,6 +354,8 @@ def adjust_stock(entry, context):
     )
     body = response.json()
     success = response.status_code < 400 and body.get("success") is True
+    if success:
+        context["resolved_fixture"].outputs["available"] = body["data"]["remainingStock"]
     return ActionResult(
         success=success,
         request=payload,
@@ -399,6 +368,7 @@ def adjust_stock(entry, context):
 
 def restore_fixture(entry, context):
     snapshot = context[entry["source"]].outputs
+    context["resolved_fixture"].outputs.update(snapshot)
     return ActionResult(
         success=True,
         outputs={"restored": snapshot},
@@ -494,6 +464,7 @@ def run_flow(flow, adapters, context, case_id):
                 evidence["teardown"].append({
                     "action": entry["action"],
                     "success": result.success,
+                    "available": result.outputs["restored"]["available"],
                 })
                 evidence["side_effects"].extend(result.side_effects)
             except Exception as teardown_error:
@@ -529,35 +500,40 @@ def handler(request: httpx.Request):
     assert payload["skuId"] == "SKU-001"
     if payload["adjustAmount"] == 500:
         return httpx.Response(500, json={"success": False, "code": "SYSTEM_ERROR"})
-    return httpx.Response(
-        200,
-        json={"success": True, "data": {"flowNo": "FLOW-001"}},
-    )
+    assert payload["adjustAmount"] == -10
+    return httpx.Response(200, json={
+        "success": True, "data": {"flowNo": "FLOW-001", "remainingStock": 0},
+    })
 
 
-@pytest.mark.parametrize(
-    ("adjust_amount", "expected_success"),
-    [(-10, True), (500, False)],
-)
-def test_boss_flow_success_and_failure(adjust_amount, expected_success):
+@pytest.fixture
+def api_client():
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        yield client
+
+
+@pytest.mark.parametrize("amount, expected_success", [
+    pytest.param(-10, True, id="clear"),
+    pytest.param(500, False, id="server_error"),
+])
+def test_boss_flow(api_client, amount, expected_success):
     flow = deepcopy(FLOW)
-    flow["steps"][0]["adjust_amount"] = adjust_amount
-    validate_flow(flow, ADAPTERS)
+    flow["steps"][0]["adjust_amount"] = amount
+    context = {"client": api_client}
+    case_id = "boss_01_after_sale" if expected_success else "boss_01_error"
+    evidence = run_flow(flow, ADAPTERS, context, case_id)
 
-    transport = httpx.MockTransport(handler)
-    with httpx.Client(transport=transport, timeout=2.0) as client:
-        evidence = run_flow(
-            flow,
-            ADAPTERS,
-            {"client": client},
-            "boss_01_after_sale",
-        )
-
+    path = Path("evidence") / f"{case_id}.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8")
     assert evidence["success"] is expected_success
+    assert evidence["request"]["adjustAmount"] == amount
     assert evidence["teardown"] == [
-        {"action": "fixture.restore", "success": True}
+        {"action": "fixture.restore", "success": True, "available": 10}
     ]
+    assert context["resolved_fixture"].outputs["available"] == 10
     if expected_success:
+        assert evidence["response"]["data"]["remainingStock"] == 0
         assert evidence["outputs"]["flowNo"] == "FLOW-001"
         assert evidence["error"] is None
     else:
@@ -569,10 +545,10 @@ def test_boss_flow_success_and_failure(adjust_amount, expected_success):
   "case_id": "boss_01_after_sale",
   "success": true,
   "request": {"skuId": "SKU-001", "adjustAmount": -10},
-  "response": {"success": true, "data": {"flowNo": "FLOW-001"}},
+  "response": {"success": true, "data": {"flowNo": "FLOW-001", "remainingStock": 0}},
   "outputs": {"flowNo": "FLOW-001"},
   "side_effects": ["inventory adjusted", "inventory restored"],
   "error": null,
-  "teardown": [{"action": "fixture.restore", "success": true}]
+  "teardown": [{"action": "fixture.restore", "success": true, "available": 10}]
 }`,
 };

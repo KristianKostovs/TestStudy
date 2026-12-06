@@ -9,6 +9,7 @@ import { hasStockIncreaseAssertion } from "./stock-assertion.mjs";
 import "./building-blocks.css";
 
 const courseId = "python-framework-blocks";
+const frameworkPath = "/courses/python-framework";
 const labels = ["目标与前置", "看输入输出", "逐行理解", "练习与验证"];
 const steps = labels.map((_, index) => index + 1);
 const practiceStep = labels.length;
@@ -74,14 +75,14 @@ function BrowserPractice({ block }: { block: FrameworkBlock }) {
 }
 
 function PreviousBrowserDraft({ block }: { block: FrameworkBlock }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  useEffect(() => {
+  // 进入练习时按 block.id 重新挂载，只读一次旧草稿。
+  const [draft] = useState(() => {
     try {
-      setDraft(window.localStorage.getItem(blueprintDraftKey(courseId, block.id)));
+      return window.localStorage.getItem(blueprintDraftKey(courseId, block.id));
     } catch {
-      setDraft(null);
+      return null;
     }
-  }, [block.id]);
+  });
 
   if (!draft || draft === block.starter) return null;
   return <details className="blocks-previous">
@@ -114,7 +115,7 @@ export default function FrameworkBlocksClient() {
   return <main className="course-workspace blocks-workspace ready">
     <header className="suite-topbar course-suite-topbar"><div><strong>Python 框架基础 · 课前积木</strong><span>建议先完成 8 块，再进入正式框架课程</span></div><div className="suite-live"><i />课前预备</div></header>
     <header className="hero">
-      <nav><a className="brand" href="/courses/python-framework"><i>PY</i> Python 框架基础</a><a className="text-button" href="/courses/python-framework">← 返回框架课程</a></nav>
+      <nav><a className="brand" href={frameworkPath}><i>PY</i> Python 框架基础</a><a className="text-button" href={frameworkPath}>← 返回框架课程</a></nav>
       <div className="hero-grid"><section>
         <p className="eyebrow">BUILD A FRAMEWORK FROM SMALL PIECES</p>
         <h1>先看懂积木，<br /><em>再拼出框架</em></h1>
@@ -185,8 +186,9 @@ export default function FrameworkBlocksClient() {
     {block.id === 8 && stage === practiceStep && <section className="map-section blocks-connections" id="framework-names">
       <div className="section-heading"><p>CONNECT THE NAMES</p><h2>现在再看框架里的名字</h2><span>先知道这块代码做什么，再认识它在框架里的名字。</span></div>
       <div className="blocks-table-wrap"><table><thead><tr><th>刚刚已经理解的做法</th><th>框架里的名字</th><th>它解决什么问题</th></tr></thead><tbody>{frameworkConnections.map((item) => <tr key={item.name}><td>{item.plain}</td><td><a href={item.href}>{item.name} →</a></td><td>{item.role}</td></tr>)}</tbody></table></div>
-      <p className="blocks-note">这个小框架用内存数字和本地 JSON 演示编排。完成后进入正式框架课程，继续学习数据库、真实 HTTP、Schema 校验、并发和复杂清理。</p>
+      <p className="blocks-note">刚才的三次库存调整是同一条用例。再加一条补货和一条清零，如果第一条失败，另外两条还会执行吗？</p>
+      <a className="blocks-next" href={frameworkPath + "/chapters/1#level-1"}>接着第 8 块，进入库存 pytest 第 1 关 →</a>
     </section>}
-    <footer><p>PYTHON FRAMEWORK · BUILDING BLOCKS</p><h2>框架里的每一层，都应解决一个已经看见的问题。</h2><a href="/courses/python-framework">进入正式框架课程逐块对应 →</a></footer>
+    <footer><p>PYTHON FRAMEWORK · BUILDING BLOCKS</p><h2>框架里的每一层，都应解决一个已经看见的问题。</h2><a href={frameworkPath}>查看库存测试四章路线 →</a></footer>
   </main>;
 }

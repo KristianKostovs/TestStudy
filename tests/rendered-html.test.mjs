@@ -238,6 +238,14 @@ test("Python 框架课前积木明确先学八块再进入正式课程", async (
 
 test("Python 课程拆成总览与四个独立章节页面", async () => {
   const overview = await (await render("/courses/python-framework")).text();
+  assert.match(overview, /已完成积木，进入库存第 1 关/);
+  assert.match(overview, /href="\/downloads\/stock-pytest\.zip"/);
+  assert.match(overview, /库存清零与服务故障的完整回归/);
+  const first = await (await render("/courses/python-framework/chapters/1")).text();
+  assert.match(first, /把库存脚本变成第一条测试/);
+  assert.match(first, /第一条失败，后两条还会跑吗/);
+  assert.match(first, /10 → 8 → 13 → 15/);
+  assert.match(first, /1 failed, 2 passed/);
   assert.match(overview, /第一章 · 筑基/);
   assert.match(overview, /第二章 · 入阵/);
   assert.match(overview, /第三章 · 破阵/);
@@ -642,7 +650,9 @@ test("所有互动课程共用课程说明编辑、云端覆盖和恢复能力",
 
   assert.match(course, /课程编辑权限已启用/);
   assert.match(course, /useCourseContent/);
-  assert.match(course, /所有允许的查找机制都失败后必须明确报错/);
+  assert.match(course, /动作名没有登记时抛出 KeyError/);
+  assert.match(course, /lessonContentPrefix = courseId \+ "\.stock-v1"/);
+  assert.match(course, /editableContent\(.{0,100}\.lesson-/);
   assert.match(interactiveCourse, /useCourseContent/);
   assert.match(interactiveCourse, /课程编辑权限已启用/);
   assert.match(interactiveCourse, /\.intro/);

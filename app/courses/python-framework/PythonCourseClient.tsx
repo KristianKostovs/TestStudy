@@ -7,6 +7,7 @@ import KnowledgeDialog from "../KnowledgeDialog";
 import { knowledgeOrigin } from "../knowledge-origin";
 import { useCourseContent } from "../useCourseContent";
 import CourseNotePanel from "./CourseNotePanel";
+import { StockComparison, StockPracticeDownload } from "./StockPractice";
 import ProjectTrackLink from "../ProjectTrackLink";
 import { getChapterForLevel, getPythonCourseChapter, pythonCourseChapters } from "./chapter-data";
 import { referenceAnswers } from "./reference-answers";
@@ -70,196 +71,223 @@ const levels: Level[] = [
   {
     id: 1,
     chapter: "第一章 · 筑基",
-    title: "Python 数据与函数",
-    tagline: "先看懂 YAML 进入 Python 后变成了什么",
-    objective: "能读写 dict/list，理解函数参数、返回值和嵌套数据访问。",
+    title: "把库存脚本变成第一条测试",
+    tagline: "明明已经有 assert，为什么还要用 pytest？",
+    objective: "把第 8 块的 run_flow 交给一个测试函数。用 pytest 找到它、运行它，再根据失败行排查报告。",
     estimated: "45 分钟",
-    skills: ["dict / list", "def / return", "*args / **kwargs"],
+    skills: ["test_ 前缀", "run_flow", "assert", "失败报告"],
     lessons: [
-      "YAML 加载后主要就是 dict、list、str、int 和 bool。",
-      "函数是 Action 的最小执行单元：输入 action/context/runtime，返回可保存的结果。",
-      "嵌套字段不能想当然地直接索引，失败路径要给出可诊断错误。",
+      "导入第 8 块的函数。入口保护让读取文件和打印总数的代码只在直接运行 runner.py 时执行。",
+      "在 test_ 开头的文件里，pytest 会发现这个测试函数并调用它。",
+      "这一次调用依次做减 2、加 5、加 2，Runner 内的 assert 逐步检查库存。",
+      "外层测试核对返回的报告。把 15 写成 14，pytest 会指出这一行并展示 15 == 14。",
     ],
-    aiLens: "AI 很容易假设字段一定存在。你要检查它是否处理了 None、缺字段和类型不符。",
-    code: `def get_by_path(data: dict, path: str):
-    current = data
-    for part in path.split("."):
-        if not isinstance(current, dict) or part not in current:
-            raise KeyError(f"找不到字段: {path}")
-        current = current[part]
-    return current
+    aiLens: "先让测试通过，再把外层断言的 15 临时改成 14。找到失败文件、断言行和实际值后改回来。",
+    code: `from runner import run_flow
+from stock_cases import make_cases
 
-flow_no = get_by_path(response, "data.flowNo")`,
-    task: "写一个 get_by_path() 函数，从售后接口响应中取出 data.flowNo，并处理 data 缺失的情况。",
-    taskContext: "背景：售后接口的响应已经被 JSON 解析成 Python dict。Runner 需要按点分隔路径读取嵌套字段，并在路径无效时给出可定位的错误。",
+
+def test_chain():
+    flow = make_cases()["chain"]
+    report = run_flow(flow)
+    assert report["available"] == 15`,
+    task: "给第 8 块的 run_flow 写测试，验证三步调整后的库存和步骤记录。",
+    taskContext: "练习包带有 runner.py 和 stock_cases.py。make_cases() 每次返回一组新数据，chain 读取积木练习里的三步 flow.json。直接使用已导入的函数。",
     taskContract: [
-      "固定函数：get_by_path(data: dict, path: str)",
-      "正常输入：{\"success\": true, \"data\": {\"flowNo\": \"FLOW-710\"}}，路径为 data.flowNo",
-      "正常返回：字符串 FLOW-710",
-      "data 或 flowNo 缺失时：抛出 KeyError(\"找不到字段: data.flowNo\")",
-      "函数只读取数据，不得修改传入的 response",
+      "在 test_chain 中调用 run_flow(make_cases()[\"chain\"])，或先把同一份 flow 存到变量。",
+      "库存从 10 开始，依次减 2、加 5、加 2，最终是 15。",
+      "检查 report 中的 available、steps 长度和最后一条记录。最后一步从 13 变为 15。",
     ],
-    acceptance: ["正常响应返回 FLOW-710", "任一路径节点缺失时抛出约定的 KeyError", "不修改原始 response"],
-    reward: "获得「数据感知」",
+    acceptance: [
+      "pytest 能发现并执行 test_chain，测试调用真实的 run_flow",
+      "断言最终库存为 15、记录有 3 条",
+      "断言最后一步 before 为 13、after 为 15",
+    ],
+    reward: "第一个库存回归测试",
   },
   {
     id: 2,
     chapter: "第一章 · 筑基",
-    title: "可变对象与异常",
-    tagline: "不让一条用例污染下一条",
-    objective: "理解浅拷贝、深拷贝、try/except/finally 和异常链。",
+    title: "库存不足，为什么测试能通过？",
+    tagline: "让一次扣减失败，同时确认下一次还能正常跑。",
+    objective: "用 pytest.raises 验证拒绝超扣，用 capsys 检查 finally 的输出。用独立数据保护原来的三步流程。",
     estimated: "50 分钟",
-    skills: ["copy", "try / finally", "raise from"],
+    skills: ["deepcopy", "pytest.raises", "capsys", "finally"],
     lessons: [
-      "dict 和 list 是可变对象；共享引用会让测试数据被意外改写。",
-      "dict(x) 只复制一层，嵌套结构必要时使用 copy.deepcopy()。",
-      "finally 是数据恢复和资源关闭的底线，但清理异常不能覆盖主异常。",
+      "复制内层步骤后再改数量，可以单独构造超扣用例。",
+      "把可能报错的调用放进 with。没有抛出指定异常，或消息不匹配，这条测试都会失败。",
+      "库存只有 10，第一步扣 20 时先触发第 8 块的 ValueError，随后执行 finally。",
+      "读出这一次打印的内容。先检查收尾，再运行另一条流程，避免两次输出混在一起。",
     ],
-    aiLens: "AI 经常直接修改 fixture 或在 except 里吞掉异常。审查时先找状态污染和裸 except。",
+    aiLens: "把第二条测试中期待的 ValueError 临时换成 KeyError。观察 pytest 如何报告异常类型不匹配，再改回来。",
     code: `from copy import deepcopy
+import pytest
+from runner import run_flow
+from stock_cases import make_cases
 
-body = deepcopy(case["fixture"])
-try:
-    body["businessStatus"] = 710
-    result = call_api(body)
-finally:
-    client.close()`,
-    task: "构造两条共用嵌套 fixture 的用例，证明直接修改会污染数据，再用 deepcopy 修复。",
-    taskContext: "背景：两条测试用例从同一份嵌套 fixture 创建请求。浅拷贝只复制外层 dict，内层 request 仍是同一个对象，因此一条用例可能改坏另一条。",
+
+def test_oversell(capsys):
+    flow = deepcopy(make_cases()["chain"])
+    flow["steps"][0]["amount"] = -20
+    with pytest.raises(ValueError, match="库存不足"):
+        run_flow(flow)
+    assert capsys.readouterr().out == "收尾\\n"`,
+    task: "用两条测试复现嵌套步骤被改坏的情况，再证明超扣会被拒绝，正常流程仍能跑完。",
+    taskContext: "第 8 块的初始库存是 10。只把第一份数据的 amount 从 -2 改为 -20，观察第二份数据和失败时的收尾。",
     taskContract: [
-      "固定 fixture：{\"request\": {\"businessStatus\": 710}}",
-      "污染复现：case_a = dict(fixture)、case_b = dict(fixture)，把 case_a.request.businessStatus 改为 720 后，case_b 也读到 720",
-      "隔离修复：改用 deepcopy 分别创建 case_a、case_b；修改 A 后 B 仍为 710",
-      "清理证明：在 try 中模拟调用失败，在 finally 中执行可观察的 close/cleanup",
+      "第一条测试用两次浅拷贝，证明第二份的首步数量也变成 -20。",
+      "第二条测试分别 deepcopy 同一个初始 flow，只改第一份。用 pytest.raises 检查 ValueError 和“库存不足”。",
+      "检查失败时的输出恰好为一行“收尾”。第二份首步仍为 -2，重新执行得到 15。",
     ],
-    acceptance: ["能复现污染", "修复后两条用例相互隔离", "即使调用失败也会执行清理"],
-    reward: "获得「状态护盾」",
+    acceptance: [
+      "有测试证明浅拷贝共享内层步骤",
+      "深拷贝隔离了输入，正常流程最后剩 15",
+      "验证超扣的异常类型、消息和失败后的收尾",
+    ],
+    reward: "覆盖库存异常",
   },
   {
     id: 3,
     chapter: "第一章 · 筑基",
-    title: "模块、包与导入",
-    tagline: "看懂 adapter 为什么能被字符串找到",
-    objective: "掌握模块、package、__init__.py、相对导入和 import path。",
+    title: "三条用例分开跑，失败后只重跑一条",
+    tagline: "A 的第一步报错，B 补货和 C 清零还会执行吗？",
+    objective: "把写在测试函数里的循环换成参数化。看清每条用例的名字、结果，以及 --lf 如何选中上次失败的用例。",
     estimated: "60 分钟",
-    skills: ["package", "importlib", "relative import"],
+    skills: ["parametrize", "--collect-only", "--lf", "-k"],
     lessons: [
-      "Python 文件是模块，包是可导入的目录树。",
-      "knowledge source root 加入 sys.path 后，中文目录也可以成为导入路径的一部分。",
-      "package.module:function 是可追踪的 callable reference，比在 YAML 中嵌入 Python 代码安全。",
+      "两列依次对应函数的 name 和 expected。每一行都会单独收集为一条测试。",
+      "chain 有三步，restock 只有一步。虽然都得到 15，pytest 会分别报告结果。",
+      "按名字取一份新数据。A 的断言失败会终止 A 的剩余步骤，默认仍会运行 B 和 C。",
+      "pytest 记录失败用例的标识。保留参数和用例名，改好流程数据后可用 --lf 只重跑失败项。",
     ],
-    aiLens: "AI 写导入时容易依赖当前工作目录。你要确认从 pytest 项目根目录执行时仍能导入。",
-    code: `from importlib import import_module
+    aiLens: "在项目目录依次运行 python demo_loop.py 和 python -m pytest -v demo_pytest.py。把 demo_data.py 中的 9 改回 8，再执行 python -m pytest --lf -v demo_pytest.py。",
+    code: `import pytest
+from runner import run_flow
+from stock_cases import make_cases
 
-def resolve_callable(ref: str):
-    module_name, function_name = ref.split(":", 1)
-    module = import_module(module_name)
-    handler = getattr(module, function_name)
-    if not callable(handler):
-        raise TypeError(f"{ref} 不可调用")
-    return handler`,
-    task: "实现 resolve_callable()，成功加载一个真实 adapter，再用不存在的模块和函数各测一次失败分支。",
-    taskContext: "背景：声明式 YAML 只保存类似 module:function 的字符串；Runner 必须在执行前把它解析成真正可调用的 Python 对象。",
+
+@pytest.mark.parametrize("name, expected", [
+    ("chain", 15),
+    ("restock", 15),
+    ("clear", 0),
+])
+def test_stock(name, expected):
+    flow = make_cases()[name]
+    report = run_flow(flow)
+    assert report["available"] == expected`,
+    task: "写一次 test_stock，用 parametrize 分别验证连续调整、补货和清零。",
+    taskContext: "三条用例从库存 10 独立出发。make_cases() 返回以 chain、restock、clear 为键的字典。每次把一份完整流程传入 run_flow。",
     taskContract: [
-      "固定函数：resolve_callable(ref: str)，ref 格式为 module:function",
-      "成功样例：math:sqrt，解析后 callable(result) 为 True，result(9) 等于 3",
-      "失败样例一：missing_package:run，应保留清楚的 ModuleNotFoundError",
-      "失败样例二：math:missing，应给出找不到属性的诊断",
-      "非函数样例：math:pi，属性存在但不可调用时主动抛出 TypeError",
+      "用 pytest.mark.parametrize 生成三条独立测试，输入分别为 chain/15、restock/15、clear/0。",
+      "调用 run_flow 验证每条流程，并断言返回报告的 available 等于该行预期。",
+      "用 --collect-only 核对三条测试。失败重跑实验放在单独的 demo 文件里。",
     ],
-    acceptance: ["math:sqrt 可导入并调用", "模块和函数不存在时诊断清楚", "math:pi 这类不可调用属性被主动拒绝"],
-    reward: "获得「寻路符」",
+    acceptance: [
+      "实际收集三条独立测试，不能把全部数据塞进一次测试的 for 循环",
+      "三组数据与预期一一匹配",
+      "调用 Runner 并断言每次的最终库存",
+    ],
+    reward: "掌握按用例重跑",
   },
   {
     id: 4,
     chapter: "第二章 · 入阵",
-    title: "类型、dataclass 与 Protocol",
-    tagline: "把口头约定变成能被检查的边界",
-    objective: "掌握 Mapping、Callable、Protocol、dataclass 和可选类型。",
+    title: "库存少了两件，报告里哪个字段错了？",
+    tagline: "把一串打印换成一次字典比较，读懂 pytest 标出的差异。",
+    objective: "给 SKU-001 的库存动作定义 ActionResult。用 pytest 的字典差异定位不一致的字段，再测两份结果的记录是否独立。",
     estimated: "70 分钟",
-    skills: ["typing", "dataclass", "Protocol"],
+    skills: ["dataclass", "field", "字典比较", "-vv"],
     lessons: [
-      "类型标注不是为了写得好看，而是为了限定框架边界。",
-      "Protocol 适合定义 DatabaseProvider、RedisProvider 这类可替换能力。",
-      "dataclass 适合 QueryRequest、ActionResult 这类结构稳定的数据对象。",
+      "把一次动作的结果放进有名字的字段里。后面接 HTTP 时还能补上请求和响应。",
+      "每次构造都调用 dict，得到新的空字典。",
+      "把两个字典直接交给 assert。故意将右边的 8 写成 9，用 -vv 看 pytest 标出的 differing items。",
     ],
-    aiLens: "Any 会让 AI 的错误延迟到运行时。核心边界应尽量用 Protocol 和 dataclass 表达。",
-    code: `from dataclasses import dataclass
-from typing import Any, Mapping, Protocol, Sequence
+    aiLens: "只改 test_result 的预期库存为 9，运行 python -m pytest -vv test_04_result.py。找到 available 的差异，再改回 8。",
+    code: `from dataclasses import dataclass, field
 
-@dataclass(frozen=True)
-class QueryRequest:
-    name: str
-    sql: str
-    params: tuple[Any, ...] = ()
 
-class DatabaseProvider(Protocol):
-    def query(self, request: QueryRequest) -> Sequence[Mapping[str, Any]]: ...`,
-    task: "定义 ActionResult dataclass，包含 success、request、response、outputs 和 side_effects，再写一个构造它的 action。",
-    taskContext: "背景：框架中的 action 需要返回统一结果，Runner 才能保存请求、响应、输出和副作用证据。本关使用 dataclass 建立这个边界。",
+@dataclass
+class ActionResult:
+    success: bool
+    outputs: dict = field(default_factory=dict)
+
+
+def test_result():
+    result = ActionResult(True, {"sku": "SKU-001", "available": 8})
+    assert result.outputs == {"sku": "SKU-001", "available": 8}`,
+    task: "返回一份有类型的库存动作结果，补上对输出和可变默认值的两条测试。",
+    taskContext: "从本关开始，给这份库存取一个商品编号 SKU-001。沿用第 8 块的 adjust_stock 函数，先在内存中从 10 扣 2，再把变化整理成统一结构。",
     taskContract: [
-      "ActionResult.success: bool，无默认值",
-      "request 与 response: dict[str, Any] | None = None",
-      "outputs: dict[str, Any] = field(default_factory=dict)",
-      "side_effects: list[str] = field(default_factory=list)",
-      "实现 adjust_stock_action(sku_id: str, adjust_amount: int) -> ActionResult，并证明两个实例不会共享 outputs/side_effects",
+      "ActionResult 是 dataclass。success 为 bool，request、response 为可选字典，outputs、side_effects 分别有独立的字典和列表。",
+      "adjust_stock_action(sku_id: str, adjust_amount: int) -> ActionResult 保留请求和响应，用原来的 adjust_stock 计算剩余量，记录一次变化。",
+      "从 10 扣 2，outputs 应等于 {\"sku\": \"SKU-001\", \"available\": 8}。再检查修改一个实例不影响另一个。",
     ],
-    acceptance: ["核心字段有明确类型", "可选字段有合理默认值且不会共享可变对象", "action 明确返回并构造 ActionResult"],
-    reward: "获得「契约印」",
+    acceptance: [
+      "action 明确返回并构造 ActionResult",
+      "断言 SKU-001 扣减后的输出字典正确",
+      "新实例的 outputs 和 side_effects 互相独立",
+    ],
+    reward: "学会读字段差异",
   },
   {
     id: 5,
     chapter: "第二章 · 入阵",
-    title: "pytest 生命周期",
-    tagline: "从收集、注入、执行到无论成败都清理",
-    objective: "掌握 fixture、yield、parametrize、conftest、marker 和 collect-only。",
+    title: "每条用例都从库存 10 开始",
+    tagline: "谁来准备客户端？断言失败时谁来关闭它？",
+    objective: "让 pytest 为每条库存用例单独准备客户端。通过 --collect-only 和 --setup-show 观察收集、执行和收尾的区别。",
     estimated: "90 分钟",
-    skills: ["fixture", "parametrize", "pytest hooks"],
+    skills: ["fixture", "yield", "--setup-show", "--collect-only"],
     lessons: [
-      "fixture 不只是测试数据，也是客户端和 Provider 的依赖注入容器。",
-      "yield 前创建资源，yield 后关闭；即使断言失败也会进入清理。",
-      "collect-only 能检查用例发现、导入和参数化，却不访问真实环境。",
+      "默认每个测试独立创建客户端。测试参数 api_client 告诉 pytest 去找同名 fixture。",
+      "暂停在这里，把 client 交给测试。测试按预期完成或在断言处失败后，pytest 都会回来执行下一行。",
+      "两条数据各用一次 fixture。第二条从 10 加 5 得到 15，沿用第一条剩下的 8 就会算成 13。",
     ],
-    aiLens: "AI 容易把网络调用放在 fixture 顶层或收集阶段。你要保证 collect-only 无外部副作用。",
-    code: `import pytest
-from framework.clients.http_client import HttpClient
-
-@pytest.fixture
+    aiLens: "先运行 python -m pytest --collect-only -q test_05_fixture.py，再换成 python -m pytest --setup-show test_05_fixture.py。把预期 8 改成 9，找出失败用例的 TEARDOWN，再改回 8。",
+    code: `@pytest.fixture
 def api_client():
-    client = HttpClient(base_url="https://example.test")
+    client = FakeHttpClient()
     yield client
     client.close()
+    assert client.closed is True
 
-@pytest.mark.parametrize("status", [710, 720])
-def test_status(api_client, status):
-    assert status in (710, 720)`,
-    task: "为 HTTP Client 写 yield fixture，再用参数化生成 710/720 两条用例，最后运行 collect-only。",
-    taskContext: "背景：测试需要一个可关闭的 HTTP Client，但练习和收集阶段都不能访问真实网络。fixture 负责资源生命周期，parametrize 负责生成两条测试节点。",
+
+@pytest.mark.parametrize("amount, expected", [(-2, 8), (5, 15)])
+def test_adjust(api_client, amount, expected):
+    assert api_client.closed is False
+    assert api_client.available == 10
+    assert api_client.adjust(amount) == expected`,
+    task: "为离线库存客户端补上 yield fixture，参数化测试两条独立的库存调整。",
+    taskContext: "FakeHttpClient 只在内存中调用 adjust_stock。把第 7 块的收尾经验用到测试资源上。Runner 负责流程收尾，pytest fixture 管客户端的创建和关闭。",
     taskContract: [
-      "提供 FakeHttpClient 或完全 mock 的 HttpClient；构造和方法都不得访问真实网络",
-      "@pytest.fixture 的 yield 前创建 client，yield 后调用 client.close()",
-      "@pytest.mark.parametrize(\"status\", [710, 720]) 必须收集为两条独立用例",
-      "测试执行时断言 client.closed is False，并在 teardown 后证明 closed is True",
-      "pytest --collect-only 只导入并收集测试，不执行普通 fixture 的 setup、yield 或 teardown",
+      "api_client 在 yield 前创建 FakeHttpClient，yield 后调用 close 并检查 closed。",
+      "用 parametrize 分别从库存 10 扣 2 得到 8、加 5 得到 15。两次都检查起始库存和客户端状态。",
+      "--collect-only 收集两条测试。实际执行时各创建、关闭一次客户端，全程离线。",
     ],
-    acceptance: ["collect-only 收集出两条独立用例", "正常或失败执行后 Client 始终关闭", "收集和测试均无真实 HTTP 请求"],
-    reward: "获得「生命周期钟」",
+    acceptance: [
+      "收集出两条独立库存测试",
+      "每条都从 10 开始并检查结果",
+      "已 yield 的客户端在测试成功或断言失败后关闭，收集时不访问网络",
+    ],
+    reward: "掌握资源生命周期",
   },
   {
     id: 6,
     chapter: "第二章 · 入阵",
-    title: "YAML 与 Pydantic 校验",
-    tagline: "声明式不是宽松式，输入必须有门禁",
-    objective: "理解 safe_load、schema、Pydantic Model 和人性化校验错误。",
+    title: "在调整库存之前拦住错误数据",
+    tagline: "一段能读懂的 YAML，为什么执行时还会报错？",
+    objective: "从第 8 块的 flow.json 过渡到库存 YAML。用三个 pytest 测试确认合法步骤能进入 Runner，空步骤在执行前就被拒绝。",
     estimated: "80 分钟",
-    skills: ["PyYAML", "Pydantic", "schema validation"],
+    skills: ["yaml.safe_load", "Pydantic", "pytest.raises", "-k"],
     lessons: [
-      "yaml.safe_load() 只负责解析，不保证 action、save_as 和 request 结构正确。",
-      "Pydantic 适合在 Runner 之前把模糊 dict 转成可信对象。",
-      "Schema 过严会阻断演进，过松则把错误推迟到真实环境。",
+      "把库存 YAML 读成字典后，每条记录都应符合这个模型。",
+      "由 Pydantic 在各个字段解析完成后检查字段之间的关系。",
+      "两个入口至少有一个有值。Pydantic 会把这里的 ValueError 整理为 ValidationError，pytest 可以核对它。",
     ],
-    aiLens: "AI 常会为了让 YAML 通过而给大量字段设默认值。必须区分真正可选和遗漏必填。",
-    code: `from pydantic import BaseModel, model_validator
+    aiLens: "运行 python -m pytest -q test_06_schema.py -k empty，只排查缺少执行入口的一条。删掉组合校验时会看到 DID NOT RAISE。",
+    code: `import pytest
+import yaml
+from pydantic import BaseModel, ValidationError, model_validator
+
 
 class FlowEntry(BaseModel):
     action: str | None = None
@@ -271,142 +299,188 @@ class FlowEntry(BaseModel):
         if not self.action and not self.request:
             raise ValueError("必须声明 action 或 request")
         return self`,
-    task: "用 Pydantic 定义 FlowEntry，禁止同时缺少 action 和 request，并为错误 YAML 写三个校验测试。",
-    taskContext: "背景：YAML 已经由 safe_load 变成 dict，但字段类型和字段间规则尚未验证。Pydantic v2 在 Runner 执行前把不可信 dict 转成可信 FlowEntry。",
+    task: "补齐 FlowEntry 的模型校验，运行库存动作、库存请求和遗漏执行入口三条测试。",
+    taskContext: "库存步骤可以写动作名 stock.adjust，也可以写 POST /stock/adjust。只写 save_as 依然是合法 YAML，但 Runner 缺少要执行的内容。",
     taskContract: [
-      "FlowEntry 继承 pydantic.BaseModel",
-      "字段：action: str | None = None、request: dict | None = None、save_as: str | None = None",
-      "使用 @model_validator(mode=\"after\")：action 和 request 至少有一个非空",
-      "分别测试仅 action、仅 request 两个合法对象",
-      "FlowEntry() 必须抛出 ValidationError，错误文本匹配 必须声明 action 或 request",
+      "使用 Pydantic v2。action、save_as 是可选字符串，request 是可选字典。",
+      "在 model_validator(mode='after') 中检查 action 或 request 至少一个非空，成功时返回 self。",
+      "缺失时抛 ValueError('必须声明 action 或 request')。测试捕获 ValidationError 并匹配这段消息。",
     ],
-    acceptance: ["正常 action 能通过", "正常 request 能通过", "空步骤在执行前以约定信息失败"],
-    reward: "获得「门禁石」",
+    acceptance: [
+      "能读取并验证库存动作和请求",
+      "空步骤在执行动作前被拒绝",
+      "用 pytest.raises 核对具体的错误类型和原因",
+    ],
+    reward: "提前定位错误配置",
   },
   {
     id: 7,
     chapter: "第三章 · 破阵",
-    title: "反射与 Runner 调度",
-    tagline: "解开 action_adapters 和反射执行器的机关",
-    objective: "掌握 callable、inspect.signature、动态派发和 ScenarioContext。",
+    title: "从动作名到库存请求",
+    tagline: "同一条流程要共享数据，两条测试又要互相隔离。",
+    objective: "把第 8 块的 actions 升级为 Registry，用 Adapter 翻译库存参数，用 pytest 为每条用例提供一个空 context。",
     estimated: "90 分钟",
-    skills: ["inspect", "reflection", "dispatch"],
+    skills: ["Registry", "Adapter", "save_as", "context"],
     lessons: [
-      "Runner 的核心是根据 action name 取出 callable，渲染参数后执行。",
-      "inspect.signature() 可以为兼容不同 handler 签名提供过渡，但签名越统一越好。",
-      "Context 是用例内状态，不应被跨用例共享。",
+      "先用名字从注册表取出函数，再加括号执行。动作名没有登记时抛出 KeyError，错误里要保留原名，方便定位哪条库存步骤写错了。",
+      "save_as 让下一个动作能找到这个结果。同一条测试里的两个步骤共用同一份 context。",
+      "Adapter 把库存步骤里的 amount 改成接口字段 adjustAmount。下关就用这个请求。",
+      "默认每条测试获得新的空字典，即使调换两个测试的执行顺序也能成立。",
     ],
-    aiLens: "反射会让错误远离源头。要求 AI 在收集阶段校验可导入性，并在错误中保留 action name 和 callable ref。",
-    code: `from inspect import signature
+    aiLens: "运行 python -m pytest -q test_07_dispatch.py -k unknown，单独检查登记表缺少动作时的错误。",
+    code: `import pytest
 
-def call_handler(handler, entry, runtime):
-    params = signature(handler).parameters
-    kwargs = {}
-    if "action" in params:
-        kwargs["action"] = entry
-    if "context" in params:
-        kwargs["context"] = runtime.context
-    if "runtime" in params:
-        kwargs["runtime"] = runtime
-    return handler(**kwargs)`,
-    task: "实现一个最小 Runner：执行两个 action，用 save_as 存结果，第二步消费第一步输出。",
-    taskContext: "背景：Runner 不直接写死业务函数，而是从 adapters 注册表按 action 名找到 handler；每条用例使用自己的 context 串联步骤结果。",
+
+def run_entry(entry, adapters, context):
+    name = entry["action"]
+    if name not in adapters:
+        raise KeyError(f"未绑定 action: {name}")
+    result = adapters[name](entry, context)
+    if entry.get("save_as"):
+        context[entry["save_as"]] = result
+    return result
+
+
+def resolve_fixture(entry, context):
+    return {"skuId": "SKU-001", "available": 10}
+
+
+def build_request(entry, context):
+    fixture = context["resolved_fixture"]
+    return {"skuId": fixture["skuId"], "adjustAmount": entry["amount"]}
+
+
+adapters = {"fixture.resolve": resolve_fixture, "request.build": build_request}
+
+
+@pytest.fixture
+def context():
+    return {}`,
+    task: "补齐 run_entry 和 build_request，验证两步之间能传值，下一条测试拿到的是新字典。",
+    taskContext: "库存 10 件，商品为 SKU-001。第一步读取库存，把结果存作 resolved_fixture。第二步从它取得商品号，把减 2 转成请求。这里的 fixture.resolve 是业务动作名，context 才是 pytest 提供的 fixture。",
     taskContract: [
-      "固定入口：run_entry(entry, adapters, context)",
-      "adapters 至少绑定 fixture.resolve -> resolve_fixture 与 request.build -> build_request",
-      "第一步 save_as=resolved_fixture，返回 {\"skuId\": \"SKU-001\", \"available\": 100}",
-      "第二步从 context.resolved_fixture 构造 {\"skuId\": \"SKU-001\", \"adjustAmount\": -10}，并 save_as=request",
-      "未知 action 抛出包含 action 名的 KeyError；两次 run 使用两个独立 context",
+      "实现 run_entry(entry, adapters, context)，未知动作抛出带动作名的 KeyError。",
+      "调用注册表中的函数，存在 save_as 时把返回值保存到同一份 context，再返回结果。",
+      "fixture.resolve 保存 resolved_fixture。request.build 从上一步取得 skuId，把 amount 转成 adjustAmount 并保存为 request。",
+      "两条独立测试分别验证请求结果和未知动作，context 从空字典开始。",
     ],
-    acceptance: ["未绑定 action 立即失败", "第二步能读取第一步的 save_as 结果", "两次 run 的 context 不串数据"],
-    reward: "获得「调度令」",
+    acceptance: [
+      "动作名能找到正确函数，未知动作明确失败",
+      "第二步通过 context 读取第一步的结果，并把 -2 传到请求",
+      "pytest 为两条测试分别提供空 context",
+    ],
+    reward: "把库存步骤接成请求",
   },
   {
     id: 8,
     chapter: "第三章 · 破阵",
-    title: "HTTPX 与 MockTransport",
-    tagline: "在不碰真实环境的情况下跑通全链路",
-    objective: "理解 HTTP 与业务成功的差异，掌握 Client、timeout 和 MockTransport。",
+    title: "三种库存响应，精确重跑出错的那条",
+    tagline: "HTTP 200 也可能表示库存调整失败。怎样查出是哪一层？",
+    objective: "把第 7 关组好的库存请求交给 HTTPX MockTransport。给三条 pytest 用例起名，按名称定位业务失败这一条。",
     estimated: "100 分钟",
-    skills: ["httpx", "MockTransport", "contract test"],
+    skills: ["HTTPX", "MockTransport", "pytest.param", "-k"],
     lessons: [
-      "HTTP 200 只代表传输成功，不代表 response.success=true。",
-      "正向 action 可以 strict，异常用例必须 observe 原始失败响应。",
-      "MockTransport 能验证 request body、返回结构、模板渲染和 teardown，不需要真实服务。",
+      "handler 的三种响应由练习文件定义。MockTransport 在本机响应请求，with 负责关闭客户端。",
+      "id 会出现在报告中。business_error 表示 HTTP 200 但业务拒绝调整。",
+      "先核对传输层，再核对 body 中的 success 和对应字段。失败场景被正确处理时，测试应通过。",
     ],
-    aiLens: "AI 容易只断言 status_code=200，或让所有 success=false 都提前抛错。你要根据用例意图选 strict/observe。",
-    code: `import httpx
+    aiLens: "把 business_error 这一行的预期码改错，再执行 python -m pytest -v test_08_http.py -k business_error。对照错误位置分清状态码和业务码。",
+    code: `@pytest.fixture
+def api_client():
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        yield client
 
-def handler(request: httpx.Request):
-    assert request.url.path == "/app/stock/adjust/after-sale"
-    return httpx.Response(200, json={
-        "success": True,
-        "data": {"flowNo": "FLOW-710"},
-    })
 
-transport = httpx.MockTransport(handler)
-client = httpx.Client(transport=transport)`,
-    task: "为给定的库存调整接口编写离线契约测试：用 MockTransport 截获三次 POST 请求，并分别验证业务成功、HTTP 500、HTTP 200 但 success=false。",
-    taskContext: "背景：生产代码会用 HTTPX 调用库存调整接口。本关不要求访问真实服务，而是用本地 handler 模拟服务端。题目已经固定请求结构和三种返回规则，你只需要按契约实现与断言，不需要猜字段。",
+@pytest.mark.parametrize("amount, status, success, code", [
+    pytest.param(10, 200, True, "FLOW-001", id="success"),
+    pytest.param(500, 500, False, "SYSTEM_ERROR", id="http_error"),
+    pytest.param(101, 200, False, "A4500", id="business_error"),
+])
+def test_adjust(api_client, amount, status, success, code):
+    response = api_client.post(
+        "https://example.test/stock/adjust",
+        json={"skuId": "SKU-001", "adjustAmount": amount},
+    )
+    assert response.status_code == status
+    body = response.json()
+    assert body["success"] is success
+    if success:
+        assert body["data"]["flowNo"] == code
+    else:
+        assert body["code"] == code`,
+    task: "用同一个参数化测试验证库存调整的成功、HTTP 500 和 HTTP 200 业务拒绝。",
+    taskContext: "背景：生产代码会用 HTTPX 调用库存调整接口。本关用 MockTransport 在本机模拟它。沿用 SKU-001，三个特定数量只是本练习选择模拟分支的约定。",
     taskContract: [
-      "固定地址：POST https://example.test/stock/adjust",
-      "请求 JSON：{\"skuId\": \"SKU-001\", \"adjustAmount\": 整数}",
-      "adjustAmount=10：HTTP 200，success=true，data.flowNo=FLOW-001",
-      "adjustAmount=500：HTTP 500，code=SYSTEM_ERROR",
-      "adjustAmount=101：HTTP 200，success=false，code=A4500（库存不足）",
+      "POST https://example.test/stock/adjust，请求 JSON：skuId 固定为 SKU-001，adjustAmount 为整数。检查 method、路径和请求体。",
+      "adjustAmount=10 时 HTTP 200，success=true，data.flowNo=FLOW-001。",
+      "adjustAmount=500 时 HTTP 500，success=false，code=SYSTEM_ERROR。",
+      "adjustAmount=101 时 HTTP 200，success=false，code=A4500。三个用例分别命名为 success、http_error、business_error。",
     ],
-    acceptance: ["三种分支都有独立断言", "handler 断言 method、path、skuId 和 adjustAmount", "测试完全使用 MockTransport，不依赖真实网络"],
-    reward: "获得「虚境镜」",
+    acceptance: [
+      "用 MockTransport 拦截并核对请求，全程离线",
+      "pytest 收集三条独立用例",
+      "三条分别断言 HTTP 状态、业务标记和流水号或错误码",
+    ],
+    reward: "看懂两层失败",
   },
   {
     id: 9,
     chapter: "第三章 · 破阵",
-    title: "架构边界与副作用",
-    tagline: "会写不够，还要把代码放在正确的层",
-    objective: "区分 Adapter、Provider、Registry、Factory 和 Dependency Injection。",
+    title: "没有数据库，怎样测库存筛选？",
+    tagline: "替换库存来源，保留真实的筛选规则。",
+    objective: "给库存查询定义 Protocol，用 monkeypatch 临时替换数据来源。验证刚好达标、数量不足和库存被锁定时的选择。",
     estimated: "110 分钟",
-    skills: ["Adapter", "Provider", "DI / Factory"],
+    skills: ["Protocol", "Provider", "monkeypatch", "pytest.raises"],
     lessons: [
-      "Provider 回答怎么访问数据库；resolve() 回答这个需求应该找什么数据。",
-      "Adapter 表达业务动作；Registry 只负责通过名字找到它。",
-      "共享层只接收多需求稳定复用的能力，不要因为代码像就立即上提。",
+      "使用练习文件中的 Provider。真实数据可来自数据库，也可以来自接口。",
+      "只替换这个对象的查询方法，pytest 在测试结束后自动撤销替换。",
+      "采集快照和库存筛选仍然走原来的函数。要测规则，就保留真正做判断的代码。",
     ],
-    aiLens: "AI 偏爱大而全的通用类。审查时问三个问题：谁拥有这条规则？它的变化周期是什么？真的有两个稳定消费者吗？",
-    code: `# 基础设施：共享
-class DatabaseProvider(Protocol):
-    def query(self, request: QueryRequest): ...
+    aiLens: "试着把 >= 改为 >。重跑后 test_available 会暴露边界错误。真实查询和数据库都没有参与。",
+    code: `import pytest
 
-# 业务求解：留在需求层
-def resolve_after_sale_fixture(database, constraints):
-    rows = database.query(build_inventory_query(constraints))
-    return select_safe_inventory(rows)`,
-    task: "把库存查询与售后选数规则拆成 Provider、页面共享 Action 和需求特有逻辑，并写测试证明依赖方向。",
-    taskContext: "背景：原流程既查询数据库，又生成库存快照，还决定哪条库存满足售后规则。为了让不同需求复用基础能力，需要把访问方式、共享动作和需求规则分层。",
+
+def test_available(monkeypatch):
+    source = InventoryProvider()
+    rows = [{"skuId": "SKU-001", "available": 10, "locked": False}]
+
+    def fake_query(sku_id):
+        return rows
+
+    monkeypatch.setattr(source, "query_inventory", fake_query)
+    snapshot = capture_inventory_snapshot(source, "SKU-001")
+    assert select_available_sku(snapshot, 10) == rows[0]`,
+    task: "用 monkeypatch 接入三条本地库存记录。补全筛选函数，分别测试有货可用和没有合适库存。",
+    taskContext: "上关控制了库存接口的响应。这次要控制测试开始前的库存来源。Provider 查询记录，共享动作读取快照，当前需求决定哪些记录能用。只需内存里的三行数据。",
     taskContract: [
-      "Provider：query_rows(connection, sql, params)，只负责执行查询并返回 rows，不知道售后规则",
-      "页面共享 Action：capture_inventory_snapshot(provider, sku_id)，只组织库存快照",
-      "需求逻辑：select_legal_after_sale_sku(rows, constraints)，筛选 available >= minimum_available 且 locked is False",
-      "依赖方向固定为 Requirement -> Shared Action -> Provider，底层不得反向导入需求层",
-      "分别为三层写最小单元测试，并用 fake provider 隔离数据库",
+      "StockProvider 约定 query_inventory，capture_inventory_snapshot 只负责调用它。",
+      "使用 monkeypatch.setattr 在 fixture 中临时替换实例上的 query_inventory。不得依赖真实数据库。",
+      "按顺序取 available >= minimum 且 locked 为 False 的第一条记录。15 已锁定，8 和 10 可用。",
+      "最低 10 选中 10，最低 11 时抛 LookupError('没有可用库存')。",
     ],
-    acceptance: ["Provider 不知道售后业务规则", "筛选规则留在需求层且依赖方向正确", "三层可分别单元测试"],
-    reward: "获得「分层剑」",
+    acceptance: [
+      "只替换库存查询，保留实际筛选逻辑",
+      "同时检查数量和锁定状态，边界 10 可以入选",
+      "无库存可用时验证 LookupError，测试结束由 pytest 撤销替换",
+    ],
+    reward: "隔离外部依赖",
   },
   {
     id: 10,
     chapter: "终章 · 出师",
-    title: "Boss 战：完整声明式链路",
-    tagline: "用一条可收集、可模拟、可清理的链路证明你已出师",
-    objective: "综合运用 YAML、Runner、Adapter、Provider、Mock 和证据协议。",
+    title: "库存清零与服务故障的完整回归",
+    tagline: "接口返回 500，为什么整个测试报告可以是 2 passed？",
+    objective: "复用第 8 块的流程思想，把库存输入、按名调度、离线请求和恢复串起来。pytest 单独报告两种情形，业务证据记录每次发生了什么。",
     estimated: "3–4 小时",
-    skills: ["end-to-end", "ActionResult", "evidence"],
+    skills: ["参数化", "MockTransport", "teardown.always", "JUnit XML"],
     lessons: [
-      "一条成熟链路必须有 setup、steps、assertions 和 teardown.always。",
-      "每步输出应统一成 ActionResult，才能生成完整证据和执行历史。",
-      "先通过静态门禁和 Mock 全链路，真实环境执行仍需要明确授权。",
+      "一份 YAML 给两条测试共用，测试函数复制它再传入不同数量。",
+      "请求和响应保存为 processing_result，Runner 在最后把它们写入本次运行的证据。",
+      "业务恢复先把库存还原到 10。pytest 随后退出客户端 fixture，关闭离线客户端。",
     ],
-    aiLens: "最终能力不是让 AI 一次写完，而是你能给出边界、验收标准和静态门禁，并对 AI 的输出做可证伪检查。",
-    code: `common_flow:
+    aiLens: "只把故障用例期待的错误码改错。确认 pytest 只标红 server_error，再回到对应的 JSON 核对真实响应与收尾记录。",
+    code: `name: boss_01_after_sale
+common_flow:
   setup:
     - action: fixture.resolve
       save_as: resolved_fixture
@@ -425,225 +499,216 @@ def resolve_after_sale_fixture(database, constraints):
     - source: processing_result.response
       path: success
       equals: true
+    - source: processing_result.response
+      path: data.flowNo
+      exists: true
   teardown:
     always:
       - action: fixture.restore
         source: before_snapshot`,
-    task: "选择一个实际需求，实现从 requirement_cases.yaml 到 MockTransport 全链路，并输出标准化 evidence JSON。",
-    taskContext: "背景：Boss 战把前九关组合成一条可审计的售后链路。提交物同时包含 YAML 声明、Python adapters/tests 和 evidence JSON；网页编辑器用于集中提交这些文本，不会直接运行 YAML。",
+    task: "把库存清零与 HTTP 500 做成两条独立测试，补齐 YAML 断言、库存恢复和两种结果的核对。",
+    taskContext: "继续使用 SKU-001 和初始库存 10。练习包已按文件拆好。第一次扣 10 清零，第二次用 500 模拟服务故障。这两种结果各有自己的预期，完成后都要把内存库存恢复到 10。",
     taskContract: [
-      "固定场景 ID：boss_01_after_sale；YAML 文件名 requirement_cases.yaml",
-      "固定 action 链路：fixture.resolve → inventory.snapshot → request.build → stock.adjust → fixture.restore",
-      "common_flow 必须包含 setup、steps、assertions、teardown.always，所有 action 在 ADAPTERS 中解析并返回 ActionResult",
-      "tests/test_boss_mock.py 使用 MockTransport 跑通 -10 成功与 500/SYSTEM_ERROR 失败，不访问真实网络",
-      "collect-only 必须能导入 adapters 并收集用例；静态校验在执行前拒绝缺字段和未绑定 action",
-      "evidence JSON 至少包含 case_id、success、request、response、outputs、side_effects、error、teardown；失败时保留主异常且仍记录清理结果",
+      "requirements/BOSS_01/requirement_cases.yaml 声明 setup、steps、assertions 和 teardown.always，要求 success 为 true 且 data.flowNo 存在。",
+      "requirements/BOSS_01/adapters.py 保留五个动作，用调整前的快照恢复 resolved_fixture.outputs。framework/runner.py 提供校验、调度和异常记录。",
+      "tests/test_boss_mock.py 参数化运行 -10 和 500。清零后核对 0 和 FLOW-001，故障时核对 SYSTEM_ERROR 和错误信息，均核对请求数量、恢复记录和还原后的库存。",
+      "evidence/boss_01_after_sale.json 和 evidence/boss_01_error.json 由测试分别写入。JSON 为运行输出，提交时无需手工编写。",
     ],
-    acceptance: ["YAML 静态校验通过", "adapter 可导入且 collect-only 通过", "Mock 完整跑通 setup→assertions→teardown.always", "成功与失败 evidence 均包含约定字段"],
-    reward: "获得「框架判断力」，正式出师",
+    acceptance: [
+      "测试能单独收集并离线执行，静态校验能拒绝未绑定动作",
+      "库存清零、HTTP 500 两种响应有各自的断言和证据",
+      "两次运行都记录 fixture.restore，内存库存确实恢复到 10",
+      "pytest 能分别报告两个结果，业务失败的证据保留 SYSTEM_ERROR",
+    ],
+    reward: "完成库存回归测试",
   },
 ];
 
 const supportByLevel: Record<number, LearningSupport> = {
   1: {
-    beforeYouStart: "这一关不默认你知道接口响应长什么样。先认识一份完整 response，再看函数。",
+    beforeYouStart: "第 8 块里，即使漏写 evidence.append，最终库存还是 15。谁来发现步骤记录丢了？这关把 run_flow 返回的报告也交给测试检查。先看一条流程有几步，再看一次能跑几条用例。",
     glossary: [
-      { term: "response", meaning: "接口返回的整个结果，这里是一个 Python dict。" },
-      { term: "data", meaning: "response 里名为 data 的字段，通常用来放业务结果；它不是 Python 保留字。" },
-      { term: "flowNo", meaning: "data 里的交易流水号字段，字段名由真实接口 DTO 决定。" },
-      { term: "data.flowNo", meaning: "一条字段路径：先进入 data，再取 flowNo。" },
+      { term: "pytest", meaning: "帮你找出测试函数，逐条运行并汇总通过、失败和报错。" },
+      { term: "run_flow", meaning: "你已经写过的 Runner。它顺序执行一条库存流程里的所有步骤。" },
+      { term: "test_", meaning: "测试文件和测试函数的常用开头。保存好文件就能让 pytest 找到它。" },
+      { term: "report", meaning: "run_flow 返回的字典，里面有最终库存和每一步的变化记录。" },
     ],
     answerPrerequisites: [
-      { title: "函数参数与 return", explanation: "参数是传入函数的数据；return 把最终找到的值交还给调用者。", example: "def get_by_path(data, path): ... return current" },
-      { title: "split 与 for", explanation: "split 把点路径拆成列表，for 再按顺序逐层读取。", example: "for part in path.split(\".\"):" },
-      { title: "主动抛出 KeyError", explanation: "字段不存在时应立即给出明确错误，而不是返回模糊的 None。", example: "raise KeyError(f\"找不到字段: {path}\")" },
-      { title: "f-string", explanation: "字符串前的 f 让大括号中的变量值进入错误信息。", example: "f\"找不到字段: {path}\"" },
+      { title: "直接导入 Runner", explanation: "练习包把第 8 块完整实现放在 runner.py 中。测试导入它后可以自己选择输入。", example: "from runner import run_flow" },
+      { title: "从数据中选一条流程", explanation: "make_cases 是练习包提供的普通函数。取出 chain 得到前面用过的 flow。", example: "flow = make_cases()[\"chain\"]" },
+      { title: "检查列表的最后一项", explanation: "len 得到记录条数，下标 -1 取出最后一条字典。", example: "report[\"steps\"][-1][\"after\"]" },
+      { title: "把打印换成可判断的条件", explanation: "在 test_ 函数里写普通 assert。条件失败时 pytest 会展示比较的值。", example: "assert len(report[\"steps\"]) == 3" },
     ],
-    exampleTitle: "先看接口响应的真实结构",
-    example: `response = {
-    "success": True,
-    "code": "S0000",
-    "data": {
-        "success": True,
-        "flowNo": "FLOW-710",
-        "message": "售后库存调整成功"
-    }
+    exampleTitle: "从第 8 块带来的报告",
+    example: `report = {
+    "available": 15,
+    "steps": [
+        {"before": 10, "after": 8},
+        {"before": 8, "after": 13},
+        {"before": 13, "after": 15},
+    ],
 }`,
     walkthrough: [
-      "response 是最外层 dict，有 success、code 和 data 三个字段。",
-      "response[\"data\"] 得到内层 dict。",
-      "response[\"data\"][\"flowNo\"] 得到字符串 FLOW-710。",
-      "get_by_path(response, \"data.flowNo\") 只是把上面两次取值变成通用循环。",
+      "从 10 开始，三次调整后剩 15。",
+      "这三条记录属于同一次 run_flow。",
+      "即使总数正确，也要确认每一步都有记录。",
     ],
-    starter: `def get_by_path(data: dict, path: str):
-    current = data
-    for part in path.split("."):
-        # TODO（你来完成）：检查 current 类型和 part 是否存在；失败时抛约定的 KeyError
-        ...
-        current = current[part]
-    return current
+    starter: `from runner import run_flow
+from stock_cases import make_cases
 
 
-response = {
-    "success": True,
-    "data": {"flowNo": "FLOW-710"},
-}
-
-# TODO（你来完成）：补充正常路径、缺失路径和“不修改输入”的断言`,
-    practiceFile: "level_01.py",
-    verifyCommand: "python level_01.py",
-    expected: "补齐断言后，脚本正常退出。断言失败时会显示回溯。",
-    hint: "先用 path.split(\".\") 看看能得到什么；每轮循环用 current = current[part] 向内走一层。",
-    referenceAnswer: referenceAnswers[1],
+def test_chain():
+    flow = make_cases()["chain"]
+    report = run_flow(flow)
+    # TODO（你来完成） 检查最终库存、步骤总数和最后一次的前后值
+    raise NotImplementedError("请把这一行换成三条断言")`,
+    practiceFile: "test_01_stock.py",
+    verifyCommand: "python -m pytest -q test_01_stock.py",
+    expected: "1 passed，三步库存变化合起来算一条测试。",
+    hint: "先读 report 的两个键。用 len 检查条数，再用 [-1] 取最后一条记录。",
     quiz: {
-      question: "在这份 response 中，data 是什么？",
-      options: ["Python 固定的特殊对象", "response 中一个名为 data 的 dict 字段", "数据库连接", "flowNo 的别名"],
-      correct: 1,
-      explanation: "data 只是接口响应中的一个字段名。在这份响应里，它的值是一个 dict。",
+      question: "一次 test_chain 调用 run_flow 执行了三步，pytest 会报告几条测试？",
+      options: ["1 条", "3 条", "每个 assert 算一条", "每个 print 算一条"],
+      correct: 0,
+      explanation: "pytest 收集到一个测试函数。三个步骤和多条断言都在这一次测试中执行。",
     },
+    referenceAnswer: referenceAnswers[1],
   },
   2: {
-    beforeYouStart: "你会先看到“同一份 fixture 为什么会被改掉”，再学 deepcopy，不需要先记住拷贝理论。",
+    beforeYouStart: "上一关只跑了正常流程。现在仓库有 10 件，有人却想扣 20 件。程序主动拒绝才符合业务要求。怎样让 pytest 确认它拒绝得对，还执行了收尾？",
     glossary: [
-      { term: "fixture", meaning: "测试开始前准备的数据或资源。" },
-      { term: "可变对象", meaning: "创建后内容仍可被修改的对象，dict 和 list 都是。" },
-      { term: "deepcopy", meaning: "连同内层 dict/list 一起复制，得到彼此隔离的数据。" },
-      { term: "finally", meaning: "不论 try 成功还是失败都会执行的清理区块。" },
+      { term: "deepcopy", meaning: "递归复制嵌套字典和列表，避免改动另一条用例。" },
+      { term: "pytest.raises", meaning: "检查一段代码是否抛出了指定异常，还可以核对异常消息。" },
+      { term: "capsys", meaning: "pytest 提供的输出捕获工具。测试函数声明这个参数就能读取 print 的内容。" },
+      { term: "finally", meaning: "Runner 里保证收尾的 Python 语法。由测试观察它有没有执行。" },
     ],
     answerPrerequisites: [
-      { title: "引用共享", explanation: "赋值或浅拷贝可能让两个变量继续指向同一个内层 dict。", example: "case_a[\"request\"] is case_b[\"request\"]" },
-      { title: "deepcopy", explanation: "深拷贝会递归复制嵌套的 dict/list，使两条用例真正隔离。", example: "case_a = deepcopy(fixture)" },
-      { title: "pytest 失败复现", explanation: "先用断言证明浅拷贝会污染，再改成深拷贝让同一断言通过。", example: "assert case_b[\"request\"][\"businessStatus\"] == 710" },
-      { title: "try / finally", explanation: "清理放在 finally，确保调用成功或失败时资源都会关闭。", example: "try: call_api(body)\nfinally: client.close()" },
+      { title: "浅拷贝的范围", explanation: "只复制外层字典时，两份数据还指向同一个 steps 列表。", example: "first = flow.copy()" },
+      { title: "独立复制两次", explanation: "给两次运行各建一份完整的输入数据。", example: "first = deepcopy(flow)" },
+      { title: "只包住预期报错的调用", explanation: "match 核对异常消息。成功捕获后，程序从 with 块之后继续。", example: "with pytest.raises(ValueError, match=\"库存不足\"):" },
+      { title: "先读取收尾，再跑第二次", explanation: "readouterr 读走上次读取以来的输出，print 会附加换行。", example: "assert capsys.readouterr().out == \"收尾\\n\"" },
     ],
-    exampleTitle: "两个变量可能指向同一个内层 dict",
-    example: `fixture = {"request": {"businessStatus": 710}}
-case_a = dict(fixture)
-case_b = dict(fixture)
+    exampleTitle: "两份输入为什么一起变化？",
+    example: `from stock_cases import make_cases
 
-case_a["request"]["businessStatus"] = 720
-print(case_b["request"]["businessStatus"])  # 720！`,
-    walkthrough: ["dict(fixture) 只复制了外层。", "case_a 和 case_b 的 request 仍是同一个对象。", "deepcopy 会把内层 request 也复制。"],
-    starter: `import pytest
-from copy import deepcopy
-
-
-def make_fixture():
-    return {"request": {"businessStatus": 710}}
-
-
-def test_shallow_copy_reproduces_pollution():
-    fixture = make_fixture()
-    case_a = dict(fixture)
-    case_b = dict(fixture)
-    # TODO（你来完成）：修改 case_a，并断言 case_b 也被污染
+flow = make_cases()["chain"]
+first = flow.copy()
+second = flow.copy()
+first["steps"][0]["amount"] = -20
+print(second["steps"][0]["amount"])`,
+    walkthrough: [
+      "这里只复制了最外层字典。",
+      "修改的是共用列表里的第一步。",
+      "会看到 -20。把两处 copy 改成独立的 deepcopy 后，这里会看到 -2。",
+    ],
+    starter: `from copy import deepcopy
+import pytest
+from runner import run_flow
+from stock_cases import make_cases
 
 
-def test_deepcopy_isolates_and_cleanup_always_runs():
-    fixture = make_fixture()
-    case_a = deepcopy(fixture)
-    case_b = deepcopy(fixture)
-    cleanup_log = []
+def test_shallow_copy_shares_steps():
+    flow = make_cases()["chain"]
+    first = flow.copy()
+    second = flow.copy()
+    first["steps"][0]["amount"] = -20
+    # TODO（你来完成） 断言浅拷贝的另一份也读到了 -20
+    raise NotImplementedError("观察共享的 steps")
 
-    with pytest.raises(RuntimeError):
-        try:
-            # TODO（你来完成）：修改 case_a 并模拟调用失败
-            ...
-        finally:
-            cleanup_log.append("client.close")
 
-    # TODO（你来完成）：断言 case_b 未污染，并检查 cleanup_log`,
+def test_oversell_isolated(capsys):
+    flow = make_cases()["chain"]
+    # TODO（你来完成） 分别深拷贝为 first 和 second，只把 first 的第一次扣减改为 -20
+    # 用 pytest.raises 检查失败，再用 capsys 检查收尾，最后跑完 second
+    raise NotImplementedError("隔离两条用例")`,
     practiceFile: "test_level_02.py",
     verifyCommand: "python -m pytest -q test_level_02.py",
-    expected: "2 passed",
-    hint: "先写一条故意失败的测试复现污染，再把 dict(fixture) 改为 deepcopy(fixture)。",
+    expected: "2 passed，其中一条专门证明库存不足时会拒绝操作。",
+    hint: "先完成浅拷贝实验。第二条测试给两个变量各做一次 deepcopy，在第二次 run_flow 之前读取 capsys。",
+    quiz: {
+      question: "库存只有 10，扣减 20 后出现 ValueError，什么时候这条测试应该通过？",
+      options: ["只要报错就行", "异常类型、消息和收尾都符合测试预期", "把异常直接忽略", "改成扣 2"],
+      correct: 1,
+      explanation: "超扣被拒绝就是这一条的预期行为。pytest.raises 核对异常，后续断言核对收尾。",
+    },
     referenceAnswer: referenceAnswers[2],
-    quiz: { question: "dict(fixture) 对嵌套 dict 做了什么？", options: ["全部深度复制", "只复制外层", "把 dict 变成 tuple", "锁定数据不可修改"], correct: 1, explanation: "dict(x) 是浅拷贝，嵌套的 dict/list 仍可能共享。" },
   },
   3: {
-    beforeYouStart: "先把目录想成一个地址，把函数想成地址里的具体房间。",
+    beforeYouStart: "你可以写 for 循环跑三条流程，但第一条未捕获的异常会中断整个循环。现在把循环移到 pytest 这一层，Runner 仍然只处理一条流程。这样你能直接知道哪些用例需要重跑。",
     glossary: [
-      { term: "module", meaning: "一个可被 import 的 Python 文件。" },
-      { term: "package", meaning: "由多个模块组成的可导入目录。" },
-      { term: "callable", meaning: "可以用括号执行的对象，最常见是函数。" },
-      { term: "callable ref", meaning: "用 package.module:function 表示一个函数的字符串地址。" },
+      { term: "parametrize", meaning: "把同一个测试函数和三行数据组合成三条可独立运行的测试。" },
+      { term: "collect-only", meaning: "只查看 pytest 找到的用例，确认一条和三条的差别。" },
+      { term: "--lf", meaning: "按缓存筛选上一次失败的用例，修好后在同一项目重跑。" },
+      { term: "-k", meaning: "按名称或关键字筛选测试。例如 -k clear 只选清零用例。" },
     ],
     answerPrerequisites: [
-      { title: "先导入工具", explanation: "动态导入不是内置语法，需要从 importlib 导入 import_module。", example: "from importlib import import_module" },
-      { title: "拆分模块与函数名", explanation: "只按第一个冒号拆分，得到 module_name 和 function_name。", example: "module_name, function_name = ref.split(\":\", 1)" },
-      { title: "getattr 与 callable", explanation: "先按字符串取属性，再确认取得的对象确实可以调用。", example: "handler = getattr(module, function_name)" },
-      { title: "异常测试", explanation: "模块不存在、属性不存在和属性不可调用是不同失败路径，都要单独验证。", example: "with pytest.raises((ModuleNotFoundError, AttributeError, TypeError)):" },
+      { title: "一个参数名对应一列", explanation: "装饰器放在 def 的上一行。数据里每个元组对应一次函数调用。", example: "@pytest.mark.parametrize(\"name, expected\", [(\"clear\", 0)])" },
+      { title: "看收集结果", explanation: "用 -v 看每组参数的名字。参数值是测试标识的一部分。", example: "python -m pytest --collect-only -q test_03_cases.py" },
+      { title: "只重跑失败项", explanation: "用相同目录和测试标识重跑。没有失败缓存时，--lf 默认会执行所选范围内的全部测试。", example: "python -m pytest --lf -v demo_pytest.py" },
     ],
-    exampleTitle: "字符串怎样定位到函数",
-    example: `ewms.stock.adapters:resolve_fixture
+    exampleTitle: "一个循环中断，另外两条就没有结果",
+    example: `from runner import run_flow
+from demo_data import flows
 
-ewms.stock.adapters  -> 模块地址
-resolve_fixture      -> 模块里的函数`,
-    walkthrough: ["冒号左边交给 import_module() 导入。", "冒号右边交给 getattr() 取属性。", "最后用 callable() 确认它真的能执行。"],
-    starter: `from importlib import import_module
-
-
-def resolve_callable(ref: str):
-    module_name, function_name = ref.split(":", 1)
-    # TODO（你来完成）：导入 module，并按名称取出 handler
-    module = ...
-    handler = ...
-    # TODO（你来完成）：拒绝不可调用属性
-    return handler
-
-
-# 验证框架已经给出；只需要补齐上面的解析逻辑
-def test_real_function():
-    assert resolve_callable("math:sqrt")(9) == 3
+for name, flow in flows.items():
+    print(name)
+    run_flow(flow)`,
+    walkthrough: [
+      "演示把 chain 第一步的预期从 8 故意改成 9，独立于正式练习。",
+      "三条流程都从 10 开始。普通循环需要自己处理异常、保存失败名单。",
+      "第一条实际得到 8，断言失败并收尾。程序到这里中断，其余两条没有机会运行。",
+    ],
+    starter: `import pytest
+from runner import run_flow
+from stock_cases import make_cases
 
 
-def test_missing_module():
-    import pytest
-    with pytest.raises(ModuleNotFoundError):
-        resolve_callable("missing_package:run")
-
-
-def test_missing_function():
-    import pytest
-    with pytest.raises(AttributeError):
-        resolve_callable("math:missing_function")
-
-
-def test_rejects_non_callable_attribute():
-    import pytest
-    with pytest.raises(TypeError):
-        resolve_callable("math:pi")`,
-    practiceFile: "test_level_03.py",
-    verifyCommand: "python -m pytest -q test_level_03.py",
-    expected: "4 passed（可调用函数、缺少模块、缺少函数、属性不可调用）",
-    hint: "需要 import_module、getattr 和 callable 三步。",
+# TODO（你来完成） 用 parametrize 为 name 和 expected 填入三组数据
+@pytest.mark.parametrize("name, expected", [("chain", 15)])
+def test_stock(name, expected):
+    flow = make_cases()[name]
+    report = run_flow(flow)
+    # TODO（你来完成） 检查报告里的最终库存
+    raise NotImplementedError("补全库存断言")`,
+    practiceFile: "test_03_cases.py",
+    verifyCommand: "python -m pytest -v test_03_cases.py",
+    expected: "3 passed。用 -v 能分别看到 chain、restock 和 clear。",
+    hint: "保持三组参数的名字稳定。A 的三步放进一次 run_flow，B、C 的数据分别用另两行参数传入。",
+    quiz: {
+      question: "参数化后，A 的第一步失败，默认还会执行什么？",
+      options: ["继续执行 A 的剩余步骤", "立即结束整个测试批次", "结束 A，继续独立的 B 和 C", "自动修正预期"],
+      correct: 2,
+      explanation: "pytest 管理独立测试。A 内部的异常仍会中止这次 run_flow，再执行 finally。",
+    },
     referenceAnswer: referenceAnswers[3],
-    quiz: { question: "package.module:function 中冒号右边是什么？", options: ["文件夹", "Python 版本", "模块中的函数名", "HTTP method"], correct: 2, explanation: "左边是模块路径，右边是要取出的函数名。" },
   },
   4: {
-    beforeYouStart: "类型不是考试语法，而是让你和 AI 都看得懂“输入和输出应该是什么”。",
+    beforeYouStart: "前面只看一个库存数字。现在一份报告还带商品号、请求和响应。整份字典打印两遍很难看出差别。让 pytest 比较你关心的 outputs，看看报告如何指出实际库存为 8、预期却写成了 9。",
     glossary: [
-      { term: "type hint", meaning: "对参数和返回值的类型说明。" },
-      { term: "dataclass", meaning: "便捷定义结构化数据对象的工具。" },
-      { term: "Protocol", meaning: "规定对象需要提供哪些方法，不限制具体实现。" },
-      { term: "Any", meaning: "任意类型；使用过多会让错误推迟到运行时。" },
-      { term: "field", meaning: "dataclasses 提供的字段配置工具，可为字段声明安全的默认值工厂。" },
-      { term: "default_factory", meaning: "创建实例时调用指定函数，为每个实例生成独立的 dict 或 list。" },
-      { term: "可变默认值", meaning: "dict/list 创建后还能修改；多个实例共享它会造成状态污染。" },
+      { term: "dataclass", meaning: "根据声明的字段生成构造方法。每次库存调整都能产生一个结构相同的对象。" },
+      { term: "field", meaning: "为数据类字段配置默认值的工具。" },
+      { term: "default_factory", meaning: "每次创建实例都调用指定函数，生成新的容器。" },
+      { term: "可变默认值", meaning: "字典和列表能原地修改。这里需要让不同动作各有自己的容器。" },
+      { term: "-vv", meaning: "提高 pytest 输出的详细程度，帮助读清比较失败的完整差异。" },
     ],
     answerPrerequisites: [
-      { title: "导入 dataclass 和 field", explanation: "@dataclass 与 field 都来自 dataclasses，参考答案必须把导入写完整。", example: "from dataclasses import dataclass, field" },
-      { title: "联合类型 | None", explanation: "request 可以是字典，也可以在没有请求时使用 None。", example: "request: dict[str, Any] | None = None" },
-      { title: "default_factory", explanation: "传入 dict/list 函数本身，每次创建 ActionResult 都得到新的容器。", example: "outputs: dict[str, Any] = field(default_factory=dict)" },
-      { title: "action 的返回类型", explanation: "action 不返回神秘 dict，而是明确声明并构造 ActionResult。", example: "def adjust_stock_action(...) -> ActionResult:" },
-      { title: "f-string", explanation: "副作用描述需要插入变量时，在字符串前加 f。", example: "f\"库存变化：sku={sku_id}\"" },
+      { title: "字段与默认工厂", explanation: "field 和 dataclass 都需要导入。向 default_factory 传入 dict 函数本身。", example: "outputs: dict = field(default_factory=dict)" },
+      { title: "可选字段", explanation: "dict[str, Any] 描述键为字符串的字典。还没发请求时可以传 None。", example: "request: dict[str, Any] | None = None" },
+      { title: "函数返回值", explanation: "用类型标注告诉调用者应该得到什么，真正的结果由 return 构造。", example: "return ActionResult(success=True, outputs=outputs)" },
+      { title: "读差异", explanation: "直接比较字典即可看到具体差异。pytest 检查测试模块里的 assert。", example: "assert result.outputs == {\"sku\": \"SKU-001\", \"available\": 8}" },
     ],
-    exampleTitle: "Protocol 只约定能力，不关心连的是哪个数据库",
-    example: `class DatabaseProvider(Protocol):
-    def query(self, request: QueryRequest) -> list[dict]: ...`,
-    walkthrough: ["任何对象只要有符合签名的 query() 就能作为 Provider。", "真实 MySQL Provider 和 FakeDatabase 都可以满足它。", "这让 Mock 测试不需要真实数据库。"],
+    exampleTitle: "编号相同，剩余量不同",
+    example: `actual = {"sku": "SKU-001", "available": 8}
+expected = {"sku": "SKU-001", "available": 9}
+assert actual == expected`,
+    walkthrough: [
+      "从 10 减少 2，实际为 8。",
+      "演示把预期故意写成 9。",
+      "在 pytest 测试函数中运行，失败详情里会分别列出 available 的两个值。",
+    ],
     starter: `from dataclasses import dataclass, field
 from typing import Any
+from runner import adjust_stock
 
 
 @dataclass
@@ -651,57 +716,80 @@ class ActionResult:
     success: bool
     request: dict[str, Any] | None = None
     response: dict[str, Any] | None = None
-    # TODO（你来完成）：用 field(default_factory=...) 定义 outputs 和 side_effects
+    # TODO（你来完成） 用 field(default_factory=...) 给 outputs 和 side_effects 各自独立的默认容器
 
 
 def adjust_stock_action(sku_id: str, adjust_amount: int) -> ActionResult:
     request = {"skuId": sku_id, "adjustAmount": adjust_amount}
-    response = {"success": True, "data": {"flowNo": "FLOW-001"}}
-    # TODO（你来完成）：构造并返回 ActionResult
+    remaining = adjust_stock(10, adjust_amount)
+    response = {"success": True, "data": {"remainingStock": remaining}}
+    # TODO（你来完成） 构造 ActionResult，保留请求、响应、输出和变化记录
+    raise NotImplementedError("返回动作结果")
 
 
-# 验证框架：两个实例的可变字段必须互不共享
-first = ActionResult(success=True)
-second = ActionResult(success=True)
-# TODO（你来完成）：修改 first.outputs/side_effects，再断言 second 仍为空`,
-    practiceFile: "action_result.py",
-    verifyCommand: "python action_result.py",
-    expected: "补齐并执行两个实例的断言后正常退出。可另用 python -m mypy action_result.py 检查类型标注。",
-    hint: "request/response 可能为 None，outputs 和 side_effects 用 default_factory 避免共享默认值。",
+def test_result():
+    result = adjust_stock_action("SKU-001", -2)
+    assert result.success is True
+    assert result.outputs == {"sku": "SKU-001", "available": 8}
+
+
+def test_independent_results():
+    first = ActionResult(success=True)
+    second = ActionResult(success=True)
+    first.outputs["available"] = 0
+    first.side_effects.append("已清零")
+    # TODO（你来完成） 验证第二份的两个容器都为空
+    raise NotImplementedError("检查两个实例互不影响")`,
+    practiceFile: "test_04_result.py",
+    verifyCommand: "python -m pytest -q test_04_result.py",
+    expected: "2 passed。把预期 8 改成 9 后，test_result 失败，另一条仍通过。",
+    hint: "先为两个可变字段分别指定 dict 和 list 工厂，再从 request、response 构造结果。",
+    quiz: {
+      question: "一个实例修改了 outputs，为什么另一个实例仍有空字典？",
+      options: ["pytest 自动深拷贝了所有变量", "每次创建实例都调用了 default_factory", "类型标注禁止修改字典", "因为用了 -vv"],
+      correct: 1,
+      explanation: "独立字典来自 Python 数据类的工厂，pytest 帮你验证这一点。",
+    },
     referenceAnswer: referenceAnswers[4],
-    quiz: { question: "Protocol 在 Provider 里最主要的作用是什么？", options: ["保存密码", "规定可替换实现必须提供的方法", "自动连接 MySQL", "替代 pytest"], correct: 1, explanation: "Protocol 表达能力契约，让真实实现与 Fake 实现可替换。" },
   },
   5: {
-    beforeYouStart: "pytest 可以理解为“找用例 + 准备依赖 + 执行 + 清理”的管家。",
+    beforeYouStart: "如果两条用例复用同一个客户端，第一条扣完只剩 8，第二条再加 5 就变成 13。我们希望单独补货时得到 15。pytest 可以替每条用例重复执行你写好的准备和清理代码。",
     glossary: [
-      { term: "fixture", meaning: "pytest 在用例执行前后创建和清理的依赖。" },
-      { term: "yield", meaning: "把资源交给用例；yield 之后是清理逻辑。" },
-      { term: "parametrize", meaning: "用多组数据生成多条独立用例。" },
-      { term: "collect-only", meaning: "只收集用例，不执行测试体。" },
+      { term: "fixture", meaning: "由 pytest 按名称传给测试的依赖。这里每条测试拿到一个新客户端。" },
+      { term: "yield", meaning: "先把对象交给测试，等这条测试结束再继续执行清理。" },
+      { term: "collect-only", meaning: "仅收集并列出测试项目，适合确认参数化有几条。" },
+      { term: "--setup-show", meaning: "显示本次执行的 fixture 准备与清理顺序。" },
     ],
     answerPrerequisites: [
-      { title: "导入 pytest", explanation: "fixture 和 parametrize 都由 pytest 提供，完整文件必须先导入。", example: "import pytest" },
-      { title: "fixture 注入", explanation: "测试函数参数名与 fixture 同名时，pytest 会自动创建并传入资源。", example: "def test_status(api_client, status):" },
-      { title: "yield teardown", explanation: "yield 前创建，yield 后清理；测试断言失败也会执行清理。", example: "yield client\nclient.close()" },
-      { title: "parametrize", explanation: "一组输入生成多条独立测试，而不是在一条测试里写循环。", example: "@pytest.mark.parametrize(\"status\", [710, 720])" },
+      { title: "声明一个 fixture", explanation: "把创建客户端的函数标成 pytest 的资源提供者。", example: "@pytest.fixture" },
+      { title: "同名参数", explanation: "pytest 会把 yield 的对象传给同名形参。", example: "def test_adjust(api_client, amount, expected):" },
+      { title: "何时关闭", explanation: "把 close 写在 yield 之后。若准备阶段在 yield 之前就报错，此处的清理代码不会运行。", example: "yield client\nclient.close()" },
+      { title: "给两个参数传数据", explanation: "fixture 由 pytest 提供，另外两列来自参数化数据。", example: "@pytest.mark.parametrize(\"amount, expected\", [(-2, 8), (5, 15)])" },
     ],
-    exampleTitle: "yield 把 fixture 分成准备和清理两半",
-    example: `client = HttpClient(...)  # 准备
-yield client              # 交给用例
-client.close()            # 清理`,
+    exampleTitle: "同一段准备代码会运行几次？",
+    example: `@pytest.fixture
+def api_client():
+    client = FakeHttpClient()
+    yield client
+    client.close()`,
     walkthrough: [
-      "用例看到的 api_client 就是 yield 后面的 client。",
-      "用例断言失败后，pytest 仍会继续执行 close()。",
-      "collect-only 会导入测试模块、发现 fixture 依赖并展开参数化，但不会执行普通 fixture 的 setup、yield、teardown 或测试函数体。",
-      "模块顶层语句和 pytest_generate_tests 等收集钩子仍会在收集阶段运行，因此真实 HTTP/数据库调用不能放在那里。",
+      "collect-only 会导入测试模块、解析依赖并展开参数化，但不会执行普通 fixture 的 setup、yield、teardown 或测试函数体。模块顶层代码仍会运行。",
+      "默认作用域是单条测试，每次重新创建，初始库存为 10。",
+      "测试用这个对象调整库存。",
+      "一条测试结束后关闭这一份客户端。",
     ],
     starter: `import pytest
+from runner import adjust_stock
 
 
 class FakeHttpClient:
-    def __init__(self, base_url: str):
-        self.base_url = base_url
+    def __init__(self):
+        self.available = 10
         self.closed = False
+
+    def adjust(self, amount):
+        self.available = adjust_stock(self.available, amount)
+        return self.available
 
     def close(self):
         self.closed = True
@@ -709,45 +797,55 @@ class FakeHttpClient:
 
 @pytest.fixture
 def api_client():
-    client = FakeHttpClient(base_url="https://example.test")
-    # TODO（你来完成）：用 yield 把 client 交给测试
-    ...
-    client.close()
-    assert client.closed is True
+    client = FakeHttpClient()
+    # TODO（你来完成） 把 client 交给测试，用完后关闭并检查 closed
+    raise NotImplementedError("交出并回收库存客户端")
 
 
-# TODO（你来完成）：添加 status=[710, 720] 的参数化装饰器
-def test_status(api_client, status):
+# TODO（你来完成） 在下面添加参数化，覆盖扣 2 和补 5
+def test_adjust(api_client, amount, expected):
     assert api_client.closed is False
-    assert status in (710, 720)`,
-    practiceFile: "test_level_05.py",
-    verifyCommand: "python -m pytest --collect-only -q test_level_05.py && python -m pytest -q test_level_05.py",
-    expected: "2 tests collected\n2 passed",
-    hint: "先不写参数化，确保 fixture 可用；再加 @pytest.mark.parametrize。collect-only 不执行普通 fixture，判断网络风险时要检查模块顶层代码和收集钩子。",
+    # TODO（你来完成） 检查初始库存和调整结果
+    raise NotImplementedError("检查库存")`,
+    practiceFile: "test_05_fixture.py",
+    verifyCommand: "python -m pytest -q test_05_fixture.py",
+    expected: "2 passed。使用 --setup-show 时，每条测试都有一对 api_client 的 SETUP 和 TEARDOWN。",
+    hint: "把第一关的断言留在测试函数中，把资源创建和 close 放在 fixture 中。",
+    quiz: {
+      question: "执行 --collect-only，看到两条库存用例时，普通 api_client fixture 创建了几次客户端？",
+      options: ["0 次", "1 次", "2 次", "取决于库存"],
+      correct: 0,
+      explanation: "收集时展开参数化，实际执行进入 setup 后才创建客户端。",
+    },
     referenceAnswer: referenceAnswers[5],
-    quiz: { question: "fixture 中 yield 之后的代码什么时候执行？", options: ["收集用例前", "用例结束后，包括用例失败时", "永远不执行", "只有 HTTP 200 时"], correct: 1, explanation: "yield 之后是 fixture teardown，pytest 会在用例结束后执行。" },
   },
   6: {
-    beforeYouStart: "YAML 只是文本。它被读成 dict 后，还需要校验才能放心交给 Runner。",
+    beforeYouStart: "上一关通过参数化分别测试了扣 2 和补 5。接下来，团队把库存动作写进 YAML。有一行只写了“把结果存为 result”，却忘了写动作名。用 pytest 单测这个边界，排错时就能先看配置，免得一路追到库存接口。",
     glossary: [
-      { term: "parse", meaning: "把 YAML 文本解析成 Python dict/list。" },
-      { term: "schema", meaning: "对字段、类型、必填性和组合规则的定义。" },
-      { term: "Pydantic Model", meaning: "用 Python 类声明 schema 并执行校验。" },
-      { term: "safe_load", meaning: "PyYAML 的安全解析方式，但它不校验业务结构。" },
+      { term: "safe_load", meaning: "PyYAML 把文本读成 Python 字典、列表或标量。" },
+      { term: "Schema", meaning: "描述每个库存步骤可以填写哪些字段，以及字段间的限制。" },
+      { term: "ValidationError", meaning: "Pydantic 校验失败时交给调用者的异常。" },
+      { term: "pytest.raises", meaning: "把错误输入预期触发的异常写成一条可重复执行的测试。" },
     ],
     answerPrerequisites: [
-      { title: "导入 Pydantic 工具", explanation: "BaseModel 定义模型，model_validator 定义跨字段规则。", example: "from pydantic import BaseModel, model_validator" },
-      { title: "字段可选不等于组合可选", explanation: "action 和 request 各自都能为 None，但不能同时为空。", example: "if not self.action and not self.request:" },
-      { title: "mode=after", explanation: "字段解析完成后再检查多个字段之间的关系，因此能读取 self。", example: "@model_validator(mode=\"after\")" },
-      { title: "异常测试", explanation: "用 pytest.raises 验证无效数据在 Runner 执行前就被拒绝。", example: "with pytest.raises(ValidationError): FlowEntry()" },
+      { title: "从字符串读 YAML", explanation: "只写 save_as 也能解析成字典。", example: "row = yaml.safe_load('save_as: result')" },
+      { title: "把字典作为参数", explanation: "双星号把同名字典键展开成模型参数。", example: "FlowEntry(**{\"action\": \"stock.adjust\"})" },
+      { title: "验证字段组合", explanation: "解析字段后再判断两个值是否都为空，成功返回对象自己。", example: "@model_validator(mode=\"after\")" },
+      { title: "核对失败原因", explanation: "只期待这一类异常和这段文案。", example: "with pytest.raises(ValidationError, match=\"必须声明 action 或 request\"):" },
     ],
-    exampleTitle: "能解析的 YAML 不一定能执行",
+    exampleTitle: "三行 YAML 的去向",
     example: `steps:
-  - name: 空步骤
-    save_as: result
-# 语法正确，但既没有 action 也没有 request`,
-    walkthrough: ["safe_load 会成功返回 dict。", "Runner 真正执行时才发现不知道要做什么。", "Pydantic 应在执行前拒绝这个步骤。"],
+  - action: stock.adjust
+  - request: {method: POST, url: /stock/adjust}
+  - save_as: result`,
+    walkthrough: [
+      "三行分别拆成测试，能看到是哪一种配置出了问题。",
+      "通过注册表找库存动作。",
+      "直接描述库存请求。测试只检查数据结构。",
+      "能解析成字典，却没有可执行的内容，应该被模型拒绝。",
+    ],
     starter: `import pytest
+import yaml
 from pydantic import BaseModel, ValidationError, model_validator
 
 
@@ -756,229 +854,296 @@ class FlowEntry(BaseModel):
     request: dict | None = None
     save_as: str | None = None
 
-    # TODO（你来完成）：添加 mode="after" 的模型校验器
+    @model_validator(mode="after")
     def has_executor(self):
-        # TODO（你来完成）：action 和 request 同时为空时抛 ValueError
+        # TODO（你来完成） action 和 request 同时为空时抛出约定的 ValueError
         return self
 
 
 def test_action_entry_is_valid():
-    assert FlowEntry(action="fixture.resolve").action == "fixture.resolve"
+    row = yaml.safe_load("action: stock.adjust\\nsave_as: result")
+    assert FlowEntry(**row).action == "stock.adjust"
 
 
 def test_request_entry_is_valid():
-    assert FlowEntry(request={"method": "GET"}).request == {"method": "GET"}
+    row = yaml.safe_load("request: {method: POST, url: /stock/adjust}")
+    assert FlowEntry(**row).request["url"] == "/stock/adjust"
 
 
 def test_empty_entry_is_rejected():
+    row = yaml.safe_load("save_as: result")
     with pytest.raises(ValidationError, match="必须声明 action 或 request"):
-        FlowEntry()`,
-    practiceFile: "test_flow_entry_schema.py",
-    verifyCommand: "python -m pytest -q test_flow_entry_schema.py",
-    expected: "3 passed",
-    hint: "使用 model_validator(mode=\"after\")，在 action 和 request 都为空时 raise ValueError。",
+        FlowEntry(**row)`,
+    practiceFile: "test_06_schema.py",
+    verifyCommand: "python -m pytest -q test_06_schema.py",
+    expected: "3 passed，包含正确拒绝缺少入口的那条测试。",
+    hint: "模型内部写 ValueError，测试在外面接收 Pydantic 提供的 ValidationError。",
+    quiz: {
+      question: "YAML 只写了 save_as: result，应该在哪一步发现缺少库存动作？",
+      options: ["等接口返回 500", "等最后核对库存时", "解析成功就可以执行", "把字典交给 FlowEntry 校验时"],
+      correct: 3,
+      explanation: "YAML 解析负责读入，FlowEntry 验证结构，pytest 检查这条规则确实生效。",
+    },
     referenceAnswer: referenceAnswers[6],
-    quiz: { question: "yaml.safe_load() 成功能证明什么？", options: ["用例一定可执行", "YAML 语法可被解析", "adapter 一定存在", "真实接口一定成功"], correct: 1, explanation: "safe_load 只证明文本可解析，不证明声明式用例结构或业务正确。" },
   },
   7: {
-    beforeYouStart: "Runner 就像调度员：读动作名、找函数、传参数、收集结果。",
+    beforeYouStart: "数据校验通过后，Runner 要把两步串起来。你在积木里用 context 传库存数字，现在还要传商品号和完整请求。把创建空字典的逻辑写进 fixture。pytest 会为每条测试调用一次，让 Runner 在同一条流程里共享数据。",
     glossary: [
-      { term: "reflection", meaning: "程序在运行时查看并操作模块、函数和签名。" },
-      { term: "signature", meaning: "函数的参数列表和调用形式。" },
-      { term: "dispatch", meaning: "根据 action name 选择并执行对应 handler。" },
-      { term: "context", meaning: "单条用例执行期间保存步骤输出的字典。" },
+      { term: "Registry", meaning: "把允许的动作名映射到函数。本关就是 adapters 字典。" },
+      { term: "Adapter", meaning: "把统一的 entry 和 context 转换成具体业务需要的输入。" },
+      { term: "save_as", meaning: "给这一步的结果命名，方便下一步读取。" },
+      { term: "context", meaning: "当前这条用例中共享的数据。下一条测试会获得新的字典。" },
     ],
     answerPrerequisites: [
-      { title: "函数也是值", explanation: "adapter 字典可以把 action 名称映射到真正的 handler 函数。", example: "adapters = {\"fixture.resolve\": resolve_fixture}" },
-      { title: "多级查找与明确错误", explanation: "先查显式注册表；若执行器允许插件或受限反射，再继续解析。所有允许的查找机制都失败后必须明确报错，不能悄悄跳过。", example: "handler = adapters.get(action_name) or resolve_allowed_ref(action_name)\nif handler is None: raise KeyError(...)" },
-      { title: "save_as", explanation: "save_as 是结果写入 context 时使用的键名。", example: "context[entry[\"save_as\"]] = result" },
-      { title: "后一步读取前一步", explanation: "第二个 handler 从同一条用例的 context 读取第一个结果。", example: "previous = context[\"resolved_fixture\"]" },
+      { title: "取到函数后再调用", explanation: "注册表保存的是函数本身。", example: "result = adapters[name](entry, context)" },
+      { title: "把输出命名", explanation: "有 save_as 才写，保存的名字来自用例。", example: "context[entry[\"save_as\"]] = result" },
+      { title: "改字段名", explanation: "取出第一步的商品号和本步的调整数量。", example: "{\"skuId\": fixture[\"skuId\"], \"adjustAmount\": entry[\"amount\"]}" },
+      { title: "隔离两层", explanation: "两个步骤共用函数参数 context，下一次测试重新取得它。", example: "@pytest.fixture\ndef context():\n    return {}" },
     ],
-    exampleTitle: "save_as 把上一步结果放进 context",
-    example: `action: after_sale.notify
-save_as: processing_result
+    exampleTitle: "同一条用例的两步如何交接",
+    example: `context = {}
+context["resolved_fixture"] = {"skuId": "SKU-001", "available": 10}
+context["request"] = {"skuId": context["resolved_fixture"]["skuId"], "adjustAmount": -2}`,
+    walkthrough: [
+      "每条测试都从空字典开始。",
+      "第一步取得库存信息，结果名来自 save_as。",
+      "第二步沿用同一个字典中的商品号。",
+    ],
+    starter: `import pytest
 
-context["processing_result"] = handler_result`,
-    walkthrough: ["Runner 先用 action name 找 handler。", "handler 返回的结果用 save_as 作为 key 存入 context。", "后续步骤可用 processing_result.response 访问它。"],
-    starter: `def run_entry(entry, adapters, context):
-    action_name = entry["action"]
-    if action_name not in adapters:
-        raise KeyError(f"未绑定 action: {action_name}")
 
-    # TODO（你来完成）：取出并执行 action，统一传入 entry、context
-    result = ...
-    if entry.get("save_as"):
-        # TODO（你来完成）：以 save_as 为 key 保存 result
-        ...
-    return result
+def run_entry(entry, adapters, context):
+    name = entry["action"]
+    if name not in adapters:
+        raise KeyError(f"未绑定 action: {name}")
+    # TODO（你来完成） 调用登记的函数，把返回值按 save_as 写入 context 并返回
+    raise NotImplementedError("调度一次库存动作")
 
 
 def resolve_fixture(entry, context):
-    return {"skuId": "SKU-001", "available": 100}
+    return {"skuId": "SKU-001", "available": 10}
 
 
 def build_request(entry, context):
     fixture = context["resolved_fixture"]
-    return {"skuId": fixture["skuId"], "adjustAmount": -10}
+    # TODO（你来完成） 取上一步的 skuId，把 amount 转成接口要求的 adjustAmount
+    raise NotImplementedError("组装请求")
 
 
-adapters = {
-    "fixture.resolve": resolve_fixture,
-    "request.build": build_request,
-}
-context = {}
+adapters = {"fixture.resolve": resolve_fixture, "request.build": build_request}
 
-# TODO（你来完成）：依次执行 fixture.resolve 和 request.build，并断言 context 中的结果`,
-    practiceFile: "mini_runner.py",
-    verifyCommand: "python mini_runner.py",
-    expected: "执行两个动作并检查 context。断言全部成立时脚本正常退出。",
-    hint: "先不做模板渲染，只实现 action 查找和 save_as；然后再增加第二步读取 context。",
+
+@pytest.fixture
+def context():
+    return {}
+
+
+def test_build_request(context):
+    assert context == {}
+    run_entry({"action": "fixture.resolve", "save_as": "resolved_fixture"}, adapters, context)
+    run_entry({"action": "request.build", "amount": -2, "save_as": "request"}, adapters, context)
+    assert context["request"] == {"skuId": "SKU-001", "adjustAmount": -2}
+
+
+def test_unknown_action(context):
+    assert context == {}
+    with pytest.raises(KeyError, match="stock.unknown"):
+        run_entry({"action": "stock.unknown"}, adapters, context)
+    assert context == {}`,
+    practiceFile: "test_07_dispatch.py",
+    verifyCommand: "python -m pytest -q test_07_dispatch.py",
+    expected: "2 passed，包含一次库存请求组装和一次正确拒绝未登记动作。",
+    hint: "把函数查找、调用和保存拆成三行。留意 fixture.resolve 的点只是动作名的一部分。",
+    quiz: {
+      question: "两步传值和两条用例隔离，怎样同时满足？",
+      options: ["每个步骤都创建空字典", "所有测试共享全局字典", "让函数级 fixture 给每个测试一份 context，测试内两步共用它", "把字典写进注册表"],
+      correct: 2,
+      explanation: "fixture 确定数据的生命周期，save_as 在这个生命周期内传递结果。",
+    },
     referenceAnswer: referenceAnswers[7],
-    quiz: { question: "save_as 最主要的用途是什么？", options: ["修改 HTTP method", "给步骤输出命名并存入 context", "关闭数据库", "安装 adapter"], correct: 1, explanation: "save_as 是步骤输出在当前用例 context 中的名字。" },
   },
   8: {
-    beforeYouStart: "先分清“服务器收到请求”和“业务真的办成了”，再学 Mock。",
+    beforeYouStart: "沿用上一关的请求结构，这次换三组调整数量，交给模拟的库存接口。HTTP 200 只说明这次请求得到了正常响应，业务仍可能拒绝调整。用 pytest 的用例名区分“服务报错”和“库存业务拒绝”，出错时直接选中其中一种。",
     glossary: [
-      { term: "HTTP status", meaning: "HTTP 协议层状态，如 200、500。" },
-      { term: "business success", meaning: "响应 JSON 中表示业务是否成功的字段，如 success。" },
-      { term: "MockTransport", meaning: "拦截 HTTPX 请求并在本地返回预设响应。" },
-      { term: "timeout", meaning: "请求最多等待多久，避免无限卡住。" },
+      { term: "HTTP status", meaning: "HTTP 响应状态。500 和 200 是两种不同的服务响应。" },
+      { term: "business success", meaning: "返回 JSON 里的 success 字段，描述库存操作是否成功。" },
+      { term: "MockTransport", meaning: "HTTPX 提供的本地替身，把请求交给你写的 handler。" },
+      { term: "pytest.param", meaning: "为单组测试参数设置可读的 id，方便筛选和重跑。" },
     ],
     answerPrerequisites: [
-      { title: "导入 httpx 与 json", explanation: "要让这份 Python 文件真正运行，必须安装并 import httpx；网页编辑器的补全只是学习辅助，不会替你导入或执行第三方库。请求体 bytes 可用 json.loads 解析。", example: "import json\nimport httpx" },
-      { title: "Request 的结构由 HTTPX 定义", explanation: "handler 收到的不是题目随意假设的 dict，而是 Client 创建的 httpx.Request；常用属性包括 method、url、content 和 headers。", example: "def handler(request: httpx.Request):\n    assert request.method == \"POST\"" },
-      { title: "MockTransport 回调", explanation: "Client 发请求时不会联网，而是把 request 交给 handler。", example: "transport = httpx.MockTransport(handler)" },
-      { title: "三条独立分支", explanation: "业务成功、HTTP 500、HTTP 200 但业务失败必须分别构造和断言。", example: "if amount == 500: return httpx.Response(500)" },
-      { title: "请求也要断言", explanation: "测试不仅检查响应，还要确认路径和请求体确实正确。", example: "assert request.url.path == \"/stock/adjust\"" },
+      { title: "接住真实请求对象", explanation: "HTTPX 根据 client.post 构建 Request。用 json.loads 读取请求体。", example: "payload = json.loads(request.content)" },
+      { title: "按数量模拟响应", explanation: "本练习用 500 作为模拟服务器故障的输入。", example: "return httpx.Response(500, json={\"success\": False, \"code\": \"SYSTEM_ERROR\"})" },
+      { title: "给参数起名", explanation: "名称会出现在 pytest 报告的方括号里。", example: "pytest.param(101, 200, False, \"A4500\", id=\"business_error\")" },
+      { title: "分两层断言", explanation: "先看 HTTP 状态，再读取 JSON 中的业务结果。", example: "assert response.status_code == status\nassert response.json()[\"success\"] is success" },
     ],
-    exampleTitle: "先看清固定的请求与三种响应契约",
+    exampleTitle: "同一请求地址下的三种结果",
     example: `POST https://example.test/stock/adjust
-
-请求 JSON：
 {"skuId": "SKU-001", "adjustAmount": 10}
 
-分支规则：
-10  -> HTTP 200, {"success": true, "data": {"flowNo": "FLOW-001"}}
-500 -> HTTP 500, {"success": false, "code": "SYSTEM_ERROR"}
-101 -> HTTP 200, {"success": false, "code": "A4500", "msg": "库存不足"}`,
-    walkthrough: ["Client 根据 post() 的 URL 和 json 参数创建 httpx.Request。", "MockTransport 不访问网络，而是把这个 Request 交给 handler。", "handler 用 method、url.path 和 content 检查真实请求，再按 adjustAmount 返回题目规定的响应。", "HTTP 200 只说明服务器返回成功；仍要检查 JSON 中的 success。"],
+10  -> HTTP 200   success=true    data.flowNo=FLOW-001
+500 -> HTTP 500   success=false   code=SYSTEM_ERROR
+101 -> HTTP 200   success=false   code=A4500`,
+    walkthrough: [
+      "三种请求都走这条本地模拟路径。",
+      "成功时读取流水号。",
+      "保留服务出错的错误码。",
+      "状态是 200，仍需读取 success 和业务码。",
+    ],
     starter: `import json
 import httpx
+import pytest
 
 
 def handler(request: httpx.Request):
     assert request.method == "POST"
     assert request.url.path == "/stock/adjust"
+    assert request.headers["content-type"].startswith("application/json")
     payload = json.loads(request.content)
     assert payload["skuId"] == "SKU-001"
     amount = payload["adjustAmount"]
+    assert type(amount) is int
+    # TODO（你来完成） 根据 10、500、101 返回三种 httpx.Response
+    raise NotImplementedError("补齐三种库存响应")
 
-    # TODO（你来完成）：分别返回 500、业务失败和成功响应
+
+@pytest.fixture
+def api_client():
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        yield client
 
 
-transport = httpx.MockTransport(handler)
-with httpx.Client(transport=transport, timeout=2.0) as client:
-    success = client.post(
+@pytest.mark.parametrize("amount, status, success, code", [
+    pytest.param(10, 200, True, "FLOW-001", id="success"),
+    pytest.param(500, 500, False, "SYSTEM_ERROR", id="http_error"),
+    pytest.param(101, 200, False, "A4500", id="business_error"),
+])
+def test_adjust(api_client, amount, status, success, code):
+    response = api_client.post(
         "https://example.test/stock/adjust",
-        json={"skuId": "SKU-001", "adjustAmount": 10},
+        json={"skuId": "SKU-001", "adjustAmount": amount},
     )
-    http_error = client.post(
-        "https://example.test/stock/adjust",
-        json={"skuId": "SKU-001", "adjustAmount": 500},
-    )
-    business_error = client.post(
-        "https://example.test/stock/adjust",
-        json={"skuId": "SKU-001", "adjustAmount": 101},
-    )
-
-# TODO（你来完成）：对三条响应分别断言 HTTP 状态和业务字段`,
-    practiceFile: "http_modes.py",
-    verifyCommand: "python http_modes.py",
-    expected: "MockTransport 产生三种响应。补齐成功、HTTP 500 和业务失败的断言后，脚本正常退出。",
-    hint: "可先输入 request. 查看本关提供的 HTTPX Request 属性补全；运行代码仍需要 import httpx。然后用 json.loads(request.content) 读取题目给定的请求体。",
+    # TODO（你来完成） 断言 HTTP 状态、业务成功标志以及流水号或错误码
+    raise NotImplementedError("按参数核对响应")`,
+    practiceFile: "test_08_http.py",
+    verifyCommand: "python -m pytest -q test_08_http.py",
+    expected: "3 passed。使用 -k business_error 单独运行时，应有 1 passed, 2 deselected。",
+    hint: "成功看 data.flowNo，失败看 code。把断言写在对应测试中，保持三条独立的报告。",
+    quiz: {
+      question: "HTTP 200、success=false、code=A4500 和 business_error 的预期完全一致，pytest 怎么报告？",
+      options: ["FAILED，因为业务失败", "ERROR，因为应该抛异常", "PASSED，因为两层结果都符合预期", "不收集这条测试"],
+      correct: 2,
+      explanation: "我们正在验证库存拒绝这条路径。它得到预期的错误码，测试通过。",
+    },
     referenceAnswer: referenceAnswers[8],
-    quiz: { question: "HTTP 200 且 response.success=false 代表什么？", options: ["传输层和业务都成功", "传输层成功，业务失败", "网络超时", "Python 语法错误"], correct: 1, explanation: "HTTP status 和业务 success 是两层不同的判定。" },
   },
   9: {
-    beforeYouStart: "这一关不要先背设计模式，而是先问：这段代码知道的业务信息是不是太多了？",
+    beforeYouStart: "下一关要把一件商品的库存从 10 减到 0。怎样找到 10 件可扣且未锁定的库存？用 monkeypatch 给查询函数提供固定数据，让测试只关注选择规则。两次测试可以在没有数据库的电脑上重复运行。",
     glossary: [
-      { term: "Provider", meaning: "封装数据库、Redis、文件等基础访问方式。" },
-      { term: "Adapter", meaning: "把声明式 action 转成真实业务调用。" },
-      { term: "Registry", meaning: "保存名字到能力的映射，负责发现，不负责业务决策。" },
-      { term: "resolve", meaning: "根据当前需求的业务约束选择可执行数据。" },
+      { term: "Provider", meaning: "库存数据的来源，负责返回记录。" },
+      { term: "Protocol", meaning: "约定提供者需要实现的方法，方便真实查询和替身使用同一接口。" },
+      { term: "monkeypatch", meaning: "pytest 内置的临时替换工具，测试结束后还原。" },
+      { term: "库存快照", meaning: "扣减前读到的库存记录，供筛选和后续恢复使用。" },
     ],
     answerPrerequisites: [
-      { title: "先按职责分类", explanation: "先判断函数是在访问基础设施、表达稳定动作，还是做需求特有决策。", example: "query_rows -> Provider" },
-      { title: "依赖方向", explanation: "需求层可以调用 Shared Action 和 Provider，基础设施层不能反过来依赖具体需求。", example: "Requirement -> Shared Action -> Provider" },
-      { title: "用变化原因判断边界", explanation: "因为数据库驱动变化的是 Provider；因为业务约束变化的是 Requirement。", example: "select_legal_sku -> Requirement" },
-      { title: "先写理由再移动", explanation: "题目要求的不只是标签，还要说明每个函数为何属于该层。", example: "[Requirement] 包含当前售后场景的库存约束" },
+      { title: "定义查询能力", explanation: "Protocol 表达需要的方法。测试时可以用本地函数返回库存。", example: "def query_inventory(self, sku_id: str) -> list[dict]: ..." },
+      { title: "换掉数据来源", explanation: "给具体实例的属性传入函数本身。pytest 会自动撤销。", example: "monkeypatch.setattr(source, \"query_inventory\", fake_query)" },
+      { title: "边界也要测", explanation: "先排除已锁定的记录，再检查恰好等于最低数量时能否入选。", example: "row[\"available\"] >= minimum and row[\"locked\"] is False" },
+      { title: "没有合适库存", explanation: "用 pytest.raises 检查异常和消息。", example: "with pytest.raises(LookupError, match=\"没有可用库存\"):" },
     ],
-    exampleTitle: "同一个“数据库查询”其实有两层问题",
-    example: `Provider: 我怎么安全执行参数化 SQL？
-resolve:  这个售后用例需要哪个仓库和 SKU？`,
-    walkthrough: ["Provider 可被不同页面复用。", "resolve 包含库存、占用、状态等售后规则，应留在场景层。", "如果把 resolve 放进 Provider，Provider 就被某个业务绑死。"],
-    starter: `# [Provider] 基础访问：函数签名和数据库调用已经给出
-def query_rows(connection, sql, params):
-    return connection.execute(sql, params).fetchall()
+    exampleTitle: "三份快照，哪一份允许扣减 10 件？",
+    example: `rows = [
+    {"available": 15, "locked": True},
+    {"available": 8, "locked": False},
+    {"available": 10, "locked": False},
+]`,
+    walkthrough: [
+      "数量够用，但这行已被锁定。",
+      "未锁定，数量不够。",
+      "最低 10 时可用。把下限变成 11，三条都不符合。",
+    ],
+    starter: `from typing import Protocol
+import pytest
 
 
-# [Shared Action] 页面稳定动作：组织 Provider 能力
-def capture_inventory_snapshot(provider, sku_id):
+class StockProvider(Protocol):
+    def query_inventory(self, sku_id: str) -> list[dict]: ...
+
+
+class InventoryProvider:
+    def query_inventory(self, sku_id):
+        raise RuntimeError("测试时请提供本地库存数据")
+
+
+def capture_inventory_snapshot(provider: StockProvider, sku_id):
     return provider.query_inventory(sku_id)
 
 
-# [Requirement] 需求特有规则：只完成这里的筛选条件
-def select_legal_after_sale_sku(rows, constraints):
-    candidates = [
-        row for row in rows
-        # TODO（你来完成）：available 达标且 locked is False
-    ]
-    if not candidates:
-        raise LookupError("没有满足本售后场景约束的 SKU")
-    return candidates[0]
+def select_available_sku(rows, minimum):
+    # TODO（你来完成） 同时检查库存下限与锁定状态，没有合适的记录就抛 LookupError
+    raise NotImplementedError("筛选可用库存")
 
 
-class FakeProvider:
-    def query_inventory(self, sku_id):
+@pytest.fixture
+def provider(monkeypatch):
+    source = InventoryProvider()
+
+    def fake_query(sku_id):
+        assert sku_id == "SKU-001"
         return [
-            {"skuId": sku_id, "available": 80, "locked": False},
-            {"skuId": sku_id, "available": 120, "locked": False},
+            {"skuId": sku_id, "available": 15, "locked": True},
+            {"skuId": sku_id, "available": 8, "locked": False},
+            {"skuId": sku_id, "available": 10, "locked": False},
         ]
 
+    # TODO（你来完成） 用 monkeypatch 把 source.query_inventory 临时换成 fake_query
+    return source
 
-rows = capture_inventory_snapshot(FakeProvider(), "SKU-001")
-selected = select_legal_after_sale_sku(rows, {"minimum_available": 100})
-# TODO（你来完成）：断言最终选择 120 且未锁定`,
-    practiceFile: "inventory_layers.py",
-    verifyCommand: "python inventory_layers.py",
-    expected: "断言选出的库存为 120 且未锁定，脚本正常退出。",
-    hint: "先不移动代码，只给每个函数标注它应属于哪层以及理由。",
+
+def test_available(provider):
+    rows = capture_inventory_snapshot(provider, "SKU-001")
+    assert select_available_sku(rows, 10) == rows[2]
+
+
+def test_unavailable(provider):
+    rows = capture_inventory_snapshot(provider, "SKU-001")
+    with pytest.raises(LookupError, match="没有可用库存"):
+        select_available_sku(rows, 11)`,
+    practiceFile: "test_09_provider.py",
+    verifyCommand: "python -m pytest -q test_09_provider.py",
+    expected: "2 passed。最低库存 10 能选中一条，最低库存 11 会按预期抛出异常。",
+    hint: "如果看见“测试时请提供本地库存数据”，先查看 monkeypatch 替换的是不是当前的 source 实例。",
+    quiz: {
+      question: "想验证筛选逻辑，同时避免依赖数据库，应该替换哪个部分？",
+      options: ["select_available_sku 的返回值", "query_inventory 的数据来源", "所有断言", "pytest 自身"],
+      correct: 1,
+      explanation: "替换查询入口，真实的门槛和锁定判断仍会执行，边界错误才有机会暴露。",
+    },
     referenceAnswer: referenceAnswers[9],
-    quiz: { question: "“这个需求应该选哪个库存 SKU”应放在哪里？", options: ["DatabaseProvider", "HTTP Client", "需求/场景层 resolve", "Registry"], correct: 2, explanation: "选什么数据是业务求解，不是基础访问能力。" },
   },
   10: {
-    beforeYouStart: "Boss 战不要从空白文件开始。页面会给你目录清单、最小 YAML、Mock 检查点和完成定义。",
+    beforeYouStart: "第 8 块结束时，你能看到一行“最终库存 15”。现在要回答三个问题。库存真的清零了吗？服务失败时留下了什么？下一条用例还能从 10 开始吗？用 pytest 汇总测试结论，再打开对应的 JSON 看每次库存操作的细节。",
     glossary: [
-      { term: "static gate", meaning: "不访问真实环境的结构、契约、导入和收集检查。" },
-      { term: "Mock full flow", meaning: "用本地假实现跑完 setup 到 teardown 的全链路。" },
-      { term: "evidence", meaning: "每步的请求、响应、业务标识和失败诊断。" },
-      { term: "teardown.always", meaning: "无论前面成功还是失败都要执行的恢复/清理步骤。" },
+      { term: "evidence", meaning: "本次业务执行的记录，包含请求、响应、错误和收尾结果。" },
+      { term: "teardown.always", meaning: "即使调整失败也尝试恢复调整前的库存快照。" },
+      { term: "MockTransport", meaning: "本地模拟成功和 HTTP 500，测试时无需启动库存服务。" },
+      { term: "JUnit XML", meaning: "pytest 可以直接生成的机器可读报告，持续集成工具可以展示每条测试的结果。" },
     ],
     answerPrerequisites: [
-      { title: "先复用前面关卡", explanation: "Boss 战是组装题：复用 fixture、schema、Runner、MockTransport 和 ActionResult。", example: "Level 5 + 6 + 7 + 8 -> Boss flow" },
-      { title: "完整生命周期", explanation: "YAML 至少要表达 setup、steps、assertions 和 teardown.always。", example: "setup -> steps -> assertions -> teardown.always" },
-      { title: "静态门禁", explanation: "先检查 YAML、schema、导入和 collect-only，不接触真实环境。", example: "pytest --collect-only -q" },
-      { title: "成功与失败证据", explanation: "两种路径都保存已执行步骤、请求、响应和 teardown 结果。", example: "evidence = {\"steps\": [], \"teardown\": []}" },
+      { title: "复用同一条流程", explanation: "每组数据先深拷贝 YAML，再给第一步请求设置数量。", example: "flow[\"steps\"][0][\"adjust_amount\"] = amount" },
+      { title: "恢复库存", explanation: "把快照内容写回当前库存字典，再检查库存确实是 10。", example: "context[\"resolved_fixture\"].outputs.update(snapshot)" },
+      { title: "区分两种结果", explanation: "失败用例期待业务结果为 False。检查错误码还能避免其他错误被误当成预期故障。", example: "assert evidence[\"success\"] is expected_success" },
+      { title: "读取两份报告", explanation: "测试文件会写入两份 JSON。再传 --junitxml 让 pytest 输出整批测试的报告。", example: "python -m pytest -q tests/test_boss_mock.py --junitxml=inventory.xml" },
     ],
-    exampleTitle: "Boss 战完成定义",
-    example: `1. requirement_cases.yaml 有完整生命周期
-2. 每个 action 可导入
-3. collect-only 通过
-4. Mock 全链路通过
-5. 成功和失败都生成 evidence`,
-    walkthrough: ["先选一条只有 2–3 个动作的短链路。", "先做静态门禁，再做 Mock，最后才讨论真实环境。", "任何一步失败都要保留主异常和已经产生的证据。"],
+    exampleTitle: "为什么有一份业务记录失败，两条测试都能通过？",
+    example: `clear          : 10 -> 0  -> 10   FLOW-001
+server_error   : 10 -> 10 -> 10   SYSTEM_ERROR
+pytest         : 2 passed`,
+    walkthrough: [
+      "清零成功，留下流水号，再恢复到 10。",
+      "原始响应和错误信息进入失败记录。测试要求的正是服务失败且库存恢复。",
+      "两条测试都满足各自的预期，汇总是 2 passed。",
+    ],
     starter: `# ===== requirements/BOSS_01/requirement_cases.yaml =====
-# 按每个文件标题的路径分别保存内容，再从项目根目录运行测试。
 name: boss_01_after_sale
 common_flow:
   setup:
@@ -998,10 +1163,10 @@ common_flow:
   assertions:
     - source: processing_result.response
       path: success
-      equals: null  # TODO（你来完成）：成功分支应等于什么
+      equals: null  # TODO（你来完成） 成功时应为 true
     - source: processing_result.response
       path: data.flowNo
-      exists: null  # TODO（你来完成）：流水号是否必须存在
+      exists: null  # TODO（你来完成） 要求返回流水号
   teardown:
     always:
       - action: fixture.restore
@@ -1025,7 +1190,7 @@ class ActionResult:
 def resolve_fixture(entry, context):
     return ActionResult(
         success=True,
-        outputs={"skuId": "SKU-001", "available": 100},
+        outputs={"skuId": "SKU-001", "available": 10},
     )
 
 
@@ -1050,12 +1215,27 @@ def adjust_stock(entry, context):
         json=payload,
     )
     body = response.json()
-    # TODO（你来完成）：无论成功或失败都返回 ActionResult，并保留 request/response
+    success = response.status_code < 400 and body.get("success") is True
+    if success:
+        context["resolved_fixture"].outputs["available"] = body["data"]["remainingStock"]
+    return ActionResult(
+        success=success,
+        request=payload,
+        response=body,
+        outputs={"flowNo": body.get("data", {}).get("flowNo")},
+        side_effects=["inventory adjusted"] if success else [],
+        error=None if success else body.get("code", "stock adjust failed"),
+    )
 
 
 def restore_fixture(entry, context):
     snapshot = context[entry["source"]].outputs
-    # TODO（你来完成）：返回成功的 ActionResult，并记录恢复副作用
+    # TODO（你来完成） 用快照恢复 resolved_fixture.outputs 中的库存
+    return ActionResult(
+        success=True,
+        outputs={"restored": snapshot},
+        side_effects=["inventory restored"],
+    )
 
 
 ADAPTERS = {
@@ -1078,8 +1258,19 @@ def read_path(value, path):
 
 
 def validate_flow(flow, adapters):
-    # TODO（你来完成）：检查四个生命周期区段以及所有 action 是否已绑定
-    ...
+    for section in ("setup", "steps", "assertions", "teardown"):
+        if section not in flow:
+            raise ValueError(f"缺少生命周期区段: {section}")
+    if "always" not in flow["teardown"]:
+        raise ValueError("teardown 缺少 always")
+
+    executable = flow["setup"] + flow["steps"] + flow["teardown"]["always"]
+    for entry in executable:
+        action_name = entry.get("action")
+        if not action_name:
+            raise ValueError("步骤缺少 action")
+        if action_name not in adapters:
+            raise KeyError(f"未绑定 action: {action_name}")
 
 
 def run_entry(entry, adapters, context):
@@ -1092,6 +1283,7 @@ def run_entry(entry, adapters, context):
 
 
 def run_flow(flow, adapters, context, case_id):
+    validate_flow(flow, adapters)
     evidence = {
         "case_id": case_id,
         "success": False,
@@ -1102,7 +1294,47 @@ def run_flow(flow, adapters, context, case_id):
         "error": None,
         "teardown": [],
     }
-    # TODO（你来完成）：依次执行 setup/steps/assertions；finally 中始终执行 teardown.always
+
+    try:
+        for section in ("setup", "steps"):
+            for entry in flow[section]:
+                result = run_entry(entry, adapters, context)
+                evidence["side_effects"].extend(result.side_effects)
+
+        for rule in flow["assertions"]:
+            source = read_path(context, rule["source"])
+            actual = read_path(source, rule["path"])
+            if "equals" in rule and actual != rule["equals"]:
+                raise AssertionError(
+                    f"{rule['source']}.{rule['path']} expected "
+                    f"{rule['equals']!r}, got {actual!r}"
+                )
+            if rule.get("exists") is True and actual is None:
+                raise AssertionError(f"{rule['source']}.{rule['path']} 不存在")
+        evidence["success"] = True
+    except Exception as error:
+        evidence["error"] = f"{type(error).__name__}: {error}"
+    finally:
+        action_result = context.get("processing_result")
+        if action_result:
+            evidence["request"] = action_result.request
+            evidence["response"] = action_result.response
+            evidence["outputs"] = action_result.outputs
+        for entry in flow["teardown"]["always"]:
+            try:
+                result = run_entry(entry, adapters, context)
+                evidence["teardown"].append({
+                    "action": entry["action"],
+                    "success": result.success,
+                    "available": result.outputs["restored"]["available"],
+                })
+                evidence["side_effects"].extend(result.side_effects)
+            except Exception as teardown_error:
+                evidence["teardown"].append({
+                    "action": entry.get("action"),
+                    "success": False,
+                    "error": str(teardown_error),
+                })
     return evidence
 
 # ===== tests/test_boss_mock.py =====
@@ -1111,13 +1343,14 @@ import json
 from pathlib import Path
 
 import httpx
+import pytest
 import yaml
 
 from framework.runner import run_flow, validate_flow
 from requirements.BOSS_01.adapters import ADAPTERS
 
 
-common_flow = yaml.safe_load(
+FLOW = yaml.safe_load(
     Path("requirements/BOSS_01/requirement_cases.yaml").read_text()
 )["common_flow"]
 
@@ -1127,38 +1360,50 @@ def handler(request: httpx.Request):
     assert request.url.path == "/stock/adjust"
     payload = json.loads(request.content)
     assert payload["skuId"] == "SKU-001"
-    # TODO（你来完成）：-10 返回成功；500 返回 HTTP 500 / SYSTEM_ERROR
+    if payload["adjustAmount"] == 500:
+        return httpx.Response(500, json={"success": False, "code": "SYSTEM_ERROR"})
+    assert payload["adjustAmount"] == -10
+    return httpx.Response(200, json={
+        "success": True, "data": {"flowNo": "FLOW-001", "remainingStock": 0},
+    })
 
 
-def test_boss_flow_success_and_failure():
-    transport = httpx.MockTransport(handler)
-    with httpx.Client(transport=transport, timeout=2.0) as client:
-        validate_flow(common_flow, ADAPTERS)
-        success = run_flow(common_flow, ADAPTERS, {"client": client}, "boss_01_after_sale")
+@pytest.fixture
+def api_client():
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        yield client
 
-        failure_flow = deepcopy(common_flow)
-        failure_flow["steps"][0]["adjust_amount"] = 500
-        failure = run_flow(failure_flow, ADAPTERS, {"client": client}, "boss_01_after_sale")
 
-    # TODO（你来完成）：断言成功/失败证据，并证明两条路径都执行 fixture.restore
+@pytest.mark.parametrize("amount, expected_success", [
+    pytest.param(-10, True, id="clear"),
+    pytest.param(500, False, id="server_error"),
+])
+def test_boss_flow(api_client, amount, expected_success):
+    flow = deepcopy(FLOW)
+    flow["steps"][0]["adjust_amount"] = amount
+    context = {"client": api_client}
+    case_id = "boss_01_after_sale" if expected_success else "boss_01_error"
+    evidence = run_flow(flow, ADAPTERS, context, case_id)
+
+    path = Path("evidence") / f"{case_id}.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8")
+    # TODO（你来完成） 分别断言成功和服务报错，核对两条用例的请求、收尾记录和恢复后的库存
+    raise NotImplementedError("核对两份证据")
 
 # ===== evidence/boss_01_after_sale.json =====
-{
-  "case_id": "boss_01_after_sale",
-  "success": null,
-  "request": {},
-  "response": {},
-  "outputs": {},
-  "side_effects": [],
-  "error": null,
-  "teardown": []
-}`,
+{}`,
     practiceFile: null,
-    verifyCommand: "python -m pytest -q tests/test_boss_mock.py",
-    expected: "按草稿中的文件名分别保存后，在项目根目录运行。两个 Mock 场景均通过，生成的 evidence 包含 request 和 response。",
-    hint: "可以直接复用第 5、6、7、8 关产物，不要重写 Client、Provider 或 Runner。",
+    verifyCommand: "python -m pytest -q tests/test_boss_mock.py --junitxml=inventory.xml",
+    expected: "2 passed。evidence 目录生成成功与故障两份 JSON，项目根目录生成 inventory.xml。",
+    hint: "先填 YAML，再补恢复动作，最后在测试中分别检查两种响应。比较 evidence.success 与 expected_success，不要把所有情况一律判为成功。",
+    quiz: {
+      question: "库存服务实际返回 HTTP 500，故障测试为什么仍然可以通过？",
+      options: ["pytest 忽略了请求错误", "测试明确期待并核对 SYSTEM_ERROR 和恢复结果", "关闭客户端会清除失败", "因为另一条测试成功"],
+      correct: 1,
+      explanation: "业务记录失败和故障处理测试通过可以同时成立。两层结论回答的是不同问题。",
+    },
     referenceAnswer: referenceAnswers[10],
-    quiz: { question: "Boss 链路第一次运行应优先选什么？", options: ["直接扣减真实 SIT 库存", "先跑静态门禁和 Mock 全链路", "先写管理面", "删除 teardown 简化流程"], correct: 1, explanation: "静态门禁和 Mock 能先验证结构、导入、模板、断言和清理，不产生真实副作用。" },
   },
 };
 
@@ -1233,117 +1478,82 @@ def handler(request: httpx.Request):
 
 const knowledgeByLevel: Record<number, KnowledgePoint[]> = {
   1: [
-    { term: "path: str", plain: "path 是函数接收的参数，str 表示它应该是字符串。", role: "传入 data.flowNo，告诉函数要沿哪条字段路线查找。", example: `path = "data.flowNo"` },
-    { term: "split(\".\")", plain: "split() 按照指定符号拆分字符串，并返回一个 list。", role: "把 data.flowNo 拆成 data 和 flowNo，函数才能逐层查找。", example: `"data.flowNo".split(".")  →  ["data", "flowNo"]` },
-    { term: "for ... in ...", plain: "for 循环会把一组数据中的元素依次取出来。", role: "第一次取到 data，第二次取到 flowNo，每次向字典内部走一层。", example: `for part in ["data", "flowNo"]: print(part)` },
-    { term: "isinstance()", plain: "isinstance(对象, 类型) 判断对象是不是指定类型，结果是 True 或 False。", role: "继续查字段前确认 current 是 dict，避免对 None 或字符串使用字典取值。", example: `isinstance({"a": 1}, dict)  # True` },
-    { term: "not / or", plain: "not 会把真假反过来；or 表示两个条件只要有一个成立，整体就成立。", role: "current 不是字典，或者字段不存在，任一情况都应该报错。", example: `if not is_dict or field_missing: ...` },
-    { term: "raise KeyError", plain: "raise 用来主动抛出错误；KeyError 表示查找的键不存在。", role: "明确告诉你是哪条路径找不到，避免程序在更后面神秘失败。", example: `raise KeyError("找不到字段: data.flowNo")` },
+    { term: "run_flow", plain: "执行一条流程的函数。", role: "测试负责选数据，Runner 负责按顺序调动作。", example: "report = run_flow(flow)" },
+    { term: "test_chain", plain: "由 pytest 调用的普通函数。", role: "在这个函数里可以验证整份报告。", example: "def test_chain():" },
+    { term: "make_cases", plain: "课程提供的数据工厂，每次新建三份流程。", role: "本关只取 chain，其余两份留给第三关。", example: "make_cases()[\"chain\"]" },
+    { term: "assert", plain: "条件为假时抛出 AssertionError。", role: "测试函数用它检查整个流程返回的库存。", example: "assert report[\"available\"] == 15" },
   ],
   2: [
-    { term: "deepcopy()", plain: "deepcopy() 会把外层和内部嵌套对象一起复制。", role: "让两条用例拥有独立的 request，修改一条不会污染另一条。", example: `case_a = deepcopy(fixture)` },
-    { term: "变量赋值 =", plain: "等号右边先计算，再把结果交给左边的变量名。", role: "body 保存复制后的数据，后续修改针对 body，不碰原 fixture。", example: `body = deepcopy(case["fixture"])` },
-    { term: "字典取值 []", plain: "字典可以用方括号和键名读取或修改字段。", role: "找到 businessStatus 字段，再把它改为 710。", example: `body["businessStatus"] = 710` },
-    { term: "try / finally", plain: "try 放主要工作，finally 放无论成功失败都必须执行的清理。", role: "即使 call_api() 报错，client.close() 仍会执行。", example: `try: call_api(body)  →  finally: client.close()` },
+    { term: "deepcopy()", plain: "递归复制嵌套对象。", role: "把这组输入和其他用例的 steps 分开。", example: "first = deepcopy(flow)" },
+    { term: "pytest.raises", plain: "用于验证预期异常。", role: "这里特意要求库存不足时出现 ValueError。", example: "with pytest.raises(ValueError):" },
+    { term: "capsys", plain: "测试函数按名称请求 pytest 提供的输出捕获工具。", role: "检查 Runner 在失败时是否打印了收尾。", example: "capsys.readouterr().out" },
   ],
   3: [
-    { term: "import_module()", plain: "根据字符串动态导入一个 Python 模块。", role: "YAML 保存函数地址，运行时再加载对应 adapters 模块。", example: `module = import_module("shop.adapters")` },
-    { term: "split(\":\", 1)", plain: "第二个参数 1 表示最多只拆一次。", role: "把 module:function 分成模块地址和函数名两部分。", example: `"shop.adapters:run".split(":", 1)` },
-    { term: "getattr()", plain: "getattr(对象, 名称) 按字符串名称读取对象的属性。", role: "从已导入模块中取出 function_name 对应的函数。", example: `handler = getattr(module, "run")` },
-    { term: "callable()", plain: "判断一个对象能不能像函数一样用括号调用。", role: "避免把普通变量误当成 adapter 执行。", example: `callable(print)  # True` },
+    { term: "parametrize", plain: "让一条测试函数分别接收多行数据。", role: "每组输入都有独立的结果和重跑标识。", example: "@pytest.mark.parametrize(\"amount\", [-2, 5])" },
+    { term: "make_cases", plain: "每次返回三份新的库存流程数据。", role: "用名称挑出一份交给 Runner。", example: "make_cases()[\"clear\"]" },
+    { term: "run_flow", plain: "每次负责一条流程。", role: "测试可以重跑单条流程，同时保持步骤顺序。", example: "run_flow(flow)" },
   ],
   4: [
-    { term: "类型标注 :", plain: "冒号后的类型描述变量或参数预期装什么。", role: "让人、编辑器和 AI 更早发现传错结构的问题。", example: `name: str` },
-    { term: "@dataclass", plain: "把一组相关字段快速变成结构清楚的数据类。", role: "适合表示 QueryRequest、ActionResult 等稳定结果。", example: `@dataclass  class Result: ...` },
-    { term: "Protocol", plain: "Protocol 描述对象必须具备哪些方法，不限定具体实现类。", role: "真实数据库和 Mock 数据库只要都有 query()，就能被同一套代码使用。", example: `class Database(Protocol): ...` },
-    { term: "默认值 = ()", plain: "调用者不传这个字段时，Python 使用等号右边的默认值。", role: "params 默认是空 tuple，不必每次手动传空参数。", example: `params: tuple = ()` },
+    { term: "@dataclass", plain: "根据字段定义创建数据类。", role: "为库存结果生成构造方法。", example: "ActionResult(success=True)" },
+    { term: "field", plain: "配置数据类字段。", role: "让每次库存调整都有自己的结果容器。", example: "field(default_factory=dict)" },
+    { term: "assert", plain: "遇到不相等的值会触发断言失败。", role: "pytest 在测试模块里展示两份字典的区别。", example: "assert result.outputs == expected" },
   ],
   5: [
-    { term: "@pytest.fixture", plain: "fixture 是 pytest 在测试前自动准备的依赖。", role: "测试函数写上 api_client 参数，pytest 就会创建并注入 Client。", example: `def test_api(api_client): ...` },
-    { term: "yield", plain: "yield 暂时把资源交出去，等使用结束后再从下一行继续。", role: "yield 前创建 Client，yield 后关闭 Client，形成完整生命周期。", example: `create → yield client → close` },
-    { term: "parametrize", plain: "用多组输入重复执行同一个测试函数。", role: "一个测试函数分别以 710 和 720 运行，收集成两条用例。", example: `@pytest.mark.parametrize("status", [710, 720])` },
-    { term: "assert", plain: "assert 检查条件是否为 True，否则测试失败。", role: "把“状态只能是 710 或 720”变成自动判定规则。", example: `assert status in (710, 720)` },
+    { term: "@pytest.fixture", plain: "把函数声明为可复用的测试依赖。", role: "每条库存用例都会拿到一个新客户端。", example: "def test_adjust(api_client, amount, expected):" },
+    { term: "yield", plain: "暂停函数，稍后从下一行继续。", role: "在这一行交出客户端，测试完成后运行 close。", example: "yield client" },
+    { term: "parametrize", plain: "为每组数据创建独立的测试。", role: "每组金额都能获得一份初始库存 10。", example: "@pytest.mark.parametrize(\"amount, expected\", [(-2, 8), (5, 15)])" },
+    { term: "assert", plain: "检查本次运行的值。", role: "这里还检查客户端有没有被关闭。", example: "assert api_client.closed is False" },
   ],
   6: [
-    { term: "class", plain: "class 用来定义一种对象的结构和行为。", role: "FlowEntry 类集中声明每个 YAML 步骤允许有哪些字段。", example: `class FlowEntry(BaseModel): ...` },
-    { term: "| None", plain: "表示字段既可以是前面的类型，也可以没有值 None。", role: "action 和 request 单独看都可选，但组合规则要求至少存在一个。", example: `action: str | None = None` },
-    { term: "装饰器 @", plain: "@ 开头的装饰器会给下面的函数或类附加能力。", role: "model_validator 告诉 Pydantic：这是模型级校验规则。", example: `@model_validator(mode="after")` },
-    { term: "self", plain: "self 表示当前正在被创建或操作的这个对象。", role: "通过 self.action 和 self.request 读取当前步骤的字段。", example: `if not self.action and not self.request:` },
+    { term: "class", plain: "class 用来定义一种对象的结构和行为。", role: "FlowEntry 类集中声明每个 YAML 步骤允许有哪些字段。", example: "class FlowEntry(BaseModel): ..." },
+    { term: "| None", plain: "表示字段既可以是前面的类型，也可以没有值 None。", role: "action 和 request 单独看都可选，但组合规则要求至少存在一个。", example: "action: str | None = None" },
+    { term: "装饰器 @", plain: "@ 开头的装饰器会给下面的函数或类附加能力。", role: "model_validator 告诉 Pydantic：这是模型级校验规则。", example: "@model_validator(mode=\"after\")" },
+    { term: "self", plain: "self 表示当前正在被创建或操作的这个对象。", role: "通过 self.action 和 self.request 读取当前步骤的字段。", example: "if not self.action and not self.request:" },
   ],
   7: [
-    { term: "signature()", plain: "读取函数签名，也就是它声明了哪些参数。", role: "Runner 判断 handler 是否需要 action、context 或 runtime。", example: `params = signature(handler).parameters` },
-    { term: ".parameters", plain: "点号表示访问对象属性；parameters 是签名中的参数集合。", role: "可以判断函数有没有 context 参数。", example: `if "context" in params:` },
-    { term: "kwargs 字典", plain: "kwargs 是常见变量名，表示准备按名字传入函数的一组参数。", role: "Runner 根据 handler 签名逐个加入需要的值。", example: `kwargs["runtime"] = runtime` },
-    { term: "**kwargs", plain: "两个星号会把字典展开成具名参数。", role: "context 字段会变成 handler(context=context)。", example: `handler(**kwargs)` },
+    { term: "Registry", plain: "动作名到函数的字典。", role: "adapters[name] 返回可调用对象。", example: "adapters[\"request.build\"]" },
+    { term: "Adapter", plain: "接收统一参数，构造请求。", role: "从 context 取到 SKU，再把 amount 写成 adjustAmount。", example: "build_request(entry, context)" },
+    { term: "save_as", plain: "为当前结果指定保存名称。", role: "下一步能找到上一步的 resolved_fixture。", example: "entry.get(\"save_as\")" },
+    { term: "@pytest.fixture", plain: "pytest 在开始测试时提供依赖。", role: "这里返回空字典，一条测试单独用一份。", example: "def context(): return {}" },
   ],
   8: [
-    { term: "回调 handler", plain: "回调是先交给另一个对象，等事件发生时再被调用的函数。", role: "MockTransport 收到请求后调用 handler，由它返回模拟响应。", example: `httpx.MockTransport(handler)` },
-    { term: "httpx.Request", plain: "HTTPX 根据 client.post() 的参数构造出的请求对象，不是普通 dict。", role: "handler 通过它读取 HTTP 方法、地址、请求头和请求体。", example: `def handler(request: httpx.Request): ...` },
-    { term: "request.method / content / headers", plain: "method 是请求方法；content 是 bytes 请求体；headers 是请求头集合。", role: "这些属性用于证明客户端真的发出了题目规定的请求。", example: `assert request.method == "POST"` },
-    { term: "request.url.path", plain: "点号逐层读取对象属性，最终得到 URL 的路径部分。", role: "确认代码请求的是正确接口，而不是只检查响应。", example: `assert request.url.path == "/app/stock/..."` },
-    { term: "json={...}", plain: "这里把 Python dict 作为 JSON 响应体交给 HTTPX。", role: "模拟真实后端返回 success 和 flowNo。", example: `httpx.Response(200, json={"success": True})` },
-    { term: "Client / Transport", plain: "Client 负责发请求，Transport 决定请求真正送到哪里。", role: "换成 MockTransport 后，测试不会访问外部系统。", example: `httpx.Client(transport=transport)` },
+    { term: "回调 handler", plain: "回调是先交给另一个对象，等事件发生时再被调用的函数。", role: "MockTransport 收到请求后调用 handler，由它返回模拟响应。", example: "httpx.MockTransport(handler)" },
+    { term: "httpx.Request", plain: "HTTPX 根据 client.post() 的参数构造出的请求对象，不是普通 dict。", role: "handler 通过它读取 HTTP 方法、地址、请求头和请求体。", example: "def handler(request: httpx.Request): ..." },
+    { term: "request.method / content / headers", plain: "method 是请求方法；content 是 bytes 请求体；headers 是请求头集合。", role: "这些属性用于证明客户端真的发出了题目规定的请求。", example: "assert request.method == \"POST\"" },
+    { term: "request.url.path", plain: "点号逐层读取对象属性，最终得到 URL 的路径部分。", role: "确认代码请求的是正确接口，而不是只检查响应。", example: "assert request.url.path == \"/app/stock/...\"" },
+    { term: "json={...}", plain: "这里把 Python dict 作为 JSON 响应体交给 HTTPX。", role: "模拟真实后端返回 success 和 flowNo。", example: "httpx.Response(200, json={\"success\": True})" },
+    { term: "Client / Transport", plain: "Client 负责发请求，Transport 决定请求真正送到哪里。", role: "换成 MockTransport 后，测试不会访问外部系统。", example: "httpx.Client(transport=transport)" },
   ],
   9: [
-    { term: "类与实例", plain: "class 是模板；根据模板创建出来的具体对象叫实例。", role: "DatabaseProvider 描述能力，真实数据库对象是它的一种实现。", example: `class DatabaseProvider: ...` },
-    { term: "方法参数 self", plain: "类里的普通方法第一个参数通常是 self，代表当前实例。", role: "query() 可以通过 self 使用当前 Provider 的连接或配置。", example: `def query(self, request): ...` },
-    { term: "函数参数", plain: "括号中的名称是函数需要的输入。", role: "resolve 明确依赖 database 和 constraints，不偷偷读取全局变量。", example: `def resolve(database, constraints): ...` },
-    { term: "return", plain: "return 结束函数，并把结果交回调用它的地方。", role: "resolve 返回最终选中的安全库存数据。", example: `return select_safe_inventory(rows)` },
+    { term: "monkeypatch", plain: "pytest 内置的临时替换工具。", role: "在每个库存测试里替换外部数据来源。", example: "monkeypatch.setattr(source, \"query_inventory\", fake_query)" },
+    { term: "Provider", plain: "提供库存数据的对象。", role: "控制的是输入数据，选择规则仍由业务代码运行。", example: "source = InventoryProvider()" },
+    { term: "函数参数", plain: "用形参声明依赖。", role: "测试声明 monkeypatch 后由 pytest 注入。", example: "def test_available(monkeypatch):" },
   ],
   10: [
-    { term: "YAML 缩进", plain: "YAML 使用空格表达层级，同级内容必须对齐。", role: "setup、steps、assertions 和 teardown 是 common_flow 下的同级结构。", example: `common_flow: → 两个空格 → setup:` },
-    { term: "冒号 :", plain: "YAML 中冒号左边是字段名，右边是字段值。", role: "action: fixture.resolve 表示 action 字段的值是 fixture.resolve。", example: `save_as: resolved_fixture` },
-    { term: "短横线 -", plain: "YAML 中短横线表示列表里的一个元素。", role: "每个 - action 都是 setup 或 steps 列表中的一个步骤。", example: `- action: inventory.snapshot` },
-    { term: "true", plain: "YAML 的 true 会被解析成 Python 的 True 布尔值。", role: "要求响应中的 success 字段必须为真。", example: `success: true` },
-    { term: "点路径", plain: "用点号连接多个层级的字段名。", role: "先取 processing_result，再进入它的 response。", example: `source: processing_result.response` },
+    { term: "YAML 缩进", plain: "YAML 使用空格表达层级，同级内容必须对齐。", role: "setup、steps、assertions 和 teardown 是 common_flow 下的同级结构。", example: "common_flow: → 两个空格 → setup:" },
+    { term: "冒号 :", plain: "YAML 中冒号左边是字段名，右边是字段值。", role: "action: fixture.resolve 表示 action 字段的值是 fixture.resolve。", example: "save_as: resolved_fixture" },
+    { term: "短横线 -", plain: "YAML 中短横线表示列表里的一个元素。", role: "每个 - action 都是 setup 或 steps 列表中的一个步骤。", example: "- action: inventory.snapshot" },
+    { term: "true", plain: "YAML 的 true 会被解析成 Python 的 True 布尔值。", role: "要求响应中的 success 字段必须为真。", example: "success: true" },
+    { term: "点路径", plain: "用点号连接多个层级的字段名。", role: "先取 processing_result，再进入它的 response。", example: "source: processing_result.response" },
   ],
 };
 
 const inlineTokensByTerm: Record<string, string[]> = {
-  "path: str": ["path: str"],
-  "split(\".\")": ["split(\".\")"],
-  "for ... in ...": ["for"],
-  "isinstance()": ["isinstance"],
-  "not / or": ["not", "or"],
-  "raise KeyError": ["raise KeyError"],
   "deepcopy()": ["deepcopy"],
-  "变量赋值 =": ["body ="],
-  "字典取值 []": ["[\"businessStatus\"]"],
-  "try / finally": ["try", "finally"],
-  "import_module()": ["import_module"],
-  "split(\":\", 1)": ["split(\":\", 1)"],
-  "getattr()": ["getattr"],
-  "callable()": ["callable"],
-  "类型标注 :": ["name: str"],
-  "@dataclass": ["@dataclass"],
-  Protocol: ["Protocol"],
-  "默认值 = ()": ["= ()"],
-  "@pytest.fixture": ["@pytest.fixture"],
-  yield: ["yield"],
-  parametrize: ["parametrize"],
-  assert: ["assert"],
-  class: ["class FlowEntry"],
-  "| None": ["| None"],
+  "class": ["class FlowEntry"],
   "装饰器 @": ["@model_validator"],
-  self: ["self"],
-  "signature()": ["signature"],
-  ".parameters": [".parameters"],
-  "kwargs 字典": ["kwargs"],
-  "**kwargs": ["**kwargs"],
+  "Registry": ["adapters"],
+  "Adapter": ["resolve_fixture", "build_request"],
   "回调 handler": ["handler"],
-  "httpx.Request": ["httpx.Request"],
   "request.method / content / headers": ["request.method", "request.content", "request.headers"],
-  "request.url.path": ["request.url.path"],
   "json={...}": ["json="],
   "Client / Transport": ["Client", "Transport"],
-  "类与实例": ["class DatabaseProvider"],
-  "方法参数 self": ["self"],
-  "函数参数": ["def resolve"],
-  return: ["return"],
+  "Provider": ["InventoryProvider"],
+  "函数参数": ["sku_id", "snapshot"],
   "冒号 :": ["action:"],
   "短横线 -": ["- action"],
-  true: ["true"],
   "点路径": ["processing_result.response"],
+  "YAML 缩进": ["common_flow"],
 };
 
 function escapeRegExp(value: string) {
@@ -1359,7 +1569,7 @@ function tokenPattern(value: string) {
 
 function inlineTokensFor(code: string, knowledge: KnowledgePoint[]) {
   return knowledge.flatMap((item) =>
-    (inlineTokensByTerm[item.term] ?? [])
+    (inlineTokensByTerm[item.term] ?? [item.term])
       .filter((token) => code.includes(token))
       .map((token) => ({ token, item })),
   );
@@ -1404,6 +1614,8 @@ const legacyStorageKey = "python-framework-quest-v1";
 const codexChatStorageKey = "python-framework-quest-codex-chats-v1";
 const syncMetaStorageKey = "python-framework-quest-sync-meta-v1";
 const courseId = "python-framework";
+// 旧课的云端讲解仍然保留，避免按同一个序号覆盖新版库存例子。
+const lessonContentPrefix = courseId + ".stock-v1";
 const localCodexBridge = "http://127.0.0.1:4317";
 const localCodexHealthUrl = `${localCodexBridge}/health`;
 const localLearningOrigin = "http://127.0.0.1:3000";
@@ -1468,6 +1680,17 @@ export default function Home({ chapterId }: { chapterId?: number }) {
   const [activeKnowledge, setActiveKnowledge] = useState<KnowledgePoint | null>(null);
   const [openId, setOpenId] = useState(currentChapter?.levelIds[0] ?? 1);
   const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!currentChapter) return;
+    const openLinkedLevel = () => {
+      const id = Number(window.location.hash.match(/^#level-(\d+)$/)?.[1]);
+      if (currentChapter.levelIds.includes(id)) setOpenId(id);
+    };
+    openLinkedLevel();
+    window.addEventListener("hashchange", openLinkedLevel);
+    return () => window.removeEventListener("hashchange", openLinkedLevel);
+  }, [currentChapter]);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>("loading");
   const [cloudSyncMessage, setCloudSyncMessage] = useState("正在读取账号学习记录…");
   const {
@@ -2022,11 +2245,11 @@ export default function Home({ chapterId }: { chapterId?: number }) {
     : "/courses/python-framework/chapters/1";
 
   return (
-    <main className={`course-workspace ${ready ? "ready" : ""}`}>
+    <main className={`course-workspace stock-course ${ready ? "ready" : ""}`}>
       <header className="suite-topbar course-suite-topbar">
         <div>
           <strong>学习中心 · Python 框架基础</strong>
-          <span>{currentChapter ? `${currentChapter.title} · 一次专注一个学习步骤` : "四章十关，从基础语法走到声明式测试架构"}</span>
+          <span>{currentChapter ? `${currentChapter.title} · 一次专注一个学习步骤` : "四章十关 · 用同一个库存项目学 pytest"}</span>
         </div>
         <div className="suite-live"><i />{currentChapter ? `${completed.filter((id) => currentChapter.levelIds.includes(id)).length} / ${currentChapter.levelIds.length} 关` : `${completed.length} / ${levels.length} 关`}</div>
       </header>
@@ -2044,8 +2267,8 @@ export default function Home({ chapterId }: { chapterId?: number }) {
         <div className="hero-grid">
           <section>
             <p className="eyebrow">{currentChapter ? `PYTHON QUEST · CHAPTER ${currentChapter.id}` : "PYTHON FRAMEWORK QUEST"}</p>
-            <h1>{currentChapter ? currentChapter.title : <>过关斩将，<br /><em>练成框架判断力</em></>}</h1>
-            <p className="lead">{currentChapter?.subtitle ?? "从 Python 数据、函数与 pytest 出发，逐步理解 YAML、Runner、Adapter、HTTP 与架构边界；在线助教可以直接对话、提示和即时批改。"}</p>
+            <h1>{currentChapter ? currentChapter.title : <>从库存脚本到<br /><em>pytest 自动化测试</em></>}</h1>
+            <p className="lead">{currentChapter?.subtitle ?? "你已经能用 Python 检查库存了。如果第一条用例失败，怎么知道其他用例有没有问题？接着第 8 块的 run_flow，一次解决一个测试难题。"}</p>
             <a className="hero-cta" href={currentChapter ? `#level-${currentChapter.levelIds.find((id) => !completed.includes(id)) ?? currentChapter.levelIds[0]}` : nextLevelHref}>{currentChapter ? "进入本章关卡" : nextLevel ? `继续第 ${nextLevel.id} 关` : "回看四章"} <span>→</span></a>
           </section>
           <aside className="progress-card">
@@ -2065,16 +2288,16 @@ export default function Home({ chapterId }: { chapterId?: number }) {
       </header>
 
       {!currentChapter && <section className="principles" aria-label="学习方法">
-        <article><b>01</b><div><h2>先认识概念</h2><p>每关先解释术语和数据长什么样，再进入代码。</p></div></article>
-        <article><b>02</b><div><h2>再逐行理解</h2><p>用真实接口自动化片段说明每一行为什么存在。</p></div></article>
-        <article><b>03</b><div><h2>最后完成任务</h2><p>小测自动判定，练习有验收标准、提示和参考答案。</p></div></article>
+        <article><b>01</b><div><h2>复用库存流程</h2><p>库存从 10 到 8、13、15。三次调整，一条完整用例。</p></div></article>
+        <article><b>02</b><div><h2>故意让第一条失败</h2><p>把第一步预期写成 9，看看另外两条独立用例能不能继续跑。</p></div></article>
+        <article><b>03</b><div><h2>只重跑失败项</h2><p>改回 8，用 pytest 的 --lf 重跑失败用例，再检查全部结果。</p></div></article>
       </section>}
 
       {!currentChapter && <section className="framework-prelude" aria-labelledby="framework-prelude-title">
         <div className="framework-prelude-copy">
           <p>START HERE · STEP 00</p>
           <h2 id="framework-prelude-title">先完成 8 块课前积木</h2>
-          <span>用同一个库存例子，看懂普通代码怎样逐步变成 Runner。完成这里，再进入四章正式课程，pytest、Context、Registry 和 YAML 就不再是突然出现的抽象名词。</span>
+          <span>第一次接触 Runner？从普通加减法开始，把库存调整写成 run_flow，再进入四章正式课程。已经做完积木就直接从下方第一关开始。</span>
           <small>课前预备 · 8 个可运行例子 · 不计入正式课程进度</small>
         </div>
         <div className="framework-prelude-flow" aria-label="课前积木学习顺序">
@@ -2087,10 +2310,15 @@ export default function Home({ chapterId }: { chapterId?: number }) {
         <div className="section-heading">
           <p>{currentChapter ? "CHAPTER LEVELS" : "THE ROADMAP"}</p>
           <h2>{currentChapter ? `${currentChapter.shortTitle} · 本章关卡` : "四章修炼地图"}</h2>
-          <span>{currentChapter ? "每关一次只展开一个学习步骤，完成后自动进入下一步。" : "章节各自拥有独立页面；学完一章再进入下一章，不再在一个长页面里下拉。"}</span>
+          <span>{currentChapter ? "每关一次只展开一个学习步骤，完成后自动进入下一步。" : "做完积木后，从第 1 关开始。四章共用一个库存项目，每一关都可以单独验证。"}</span>
         </div>
 
         {!currentChapter ? (
+          <>
+          <div className="stock-entry">
+            <a href={nextLevelHref}>{nextLevel ? nextLevel.id === 1 ? "已完成积木，进入库存第 1 关" : "继续库存第 " + nextLevel.id + " 关" : "回顾库存测试"} <span aria-hidden="true">→</span></a>
+          </div>
+          <StockPracticeDownload />
           <div className="chapter-grid">
             {pythonCourseChapters.map((chapter) => {
               const chapterCompleted = chapter.levelIds.filter((id) => completed.includes(id)).length;
@@ -2100,6 +2328,9 @@ export default function Home({ chapterId }: { chapterId?: number }) {
                   <span>CHAPTER {String(chapter.id).padStart(2, "0")}</span>
                   <h3>{chapter.title}</h3>
                   <p>{chapter.subtitle}</p>
+                  <ol className="stock-lessons" start={chapter.levelIds[0]}>
+                    {chapter.levelIds.map((id) => <li key={id}>{levels[id - 1].title}</li>)}
+                  </ol>
                   <div><b>{chapterCompleted} / {chapter.levelIds.length} 关完成</b><i>{chapter.levelIds.map((id) => `L${id}`).join(" · ")}</i></div>
                   {chapterUnlocked
                     ? <a href={`/courses/python-framework/chapters/${chapter.id}`}>进入本章 <b>→</b></a>
@@ -2108,6 +2339,7 @@ export default function Home({ chapterId }: { chapterId?: number }) {
               );
             })}
           </div>
+          </>
         ) : <div className="quest-map">
           {visibleLevels.map((level) => {
             const done = completed.includes(level.id);
@@ -2128,11 +2360,11 @@ export default function Home({ chapterId }: { chapterId?: number }) {
             const hostedTutor = cloudSyncStatus !== "local";
             const tutorAvailable = hostedTutor || localCodexStatus === "ready";
             const tutorName = hostedTutor ? "DeepSeek" : "Codex";
-            const beginnerKey = `${courseId}.level-${level.id}.before-you-start`;
+            const beginnerKey = `${lessonContentPrefix}.level-${level.id}.before-you-start`;
             const beginnerContent = editableContent(beginnerKey, { text: support.beforeYouStart });
-            const objectiveKey = `${courseId}.level-${level.id}.objective`;
+            const objectiveKey = `${lessonContentPrefix}.level-${level.id}.objective`;
             const objectiveContent = editableContent(objectiveKey, { text: level.objective });
-            const aiLensKey = `${courseId}.level-${level.id}.ai-lens`;
+            const aiLensKey = `${lessonContentPrefix}.level-${level.id}.ai-lens`;
             const aiLensContent = editableContent(aiLensKey, { text: level.aiLens });
             return (
               <div key={level.id}>
@@ -2159,10 +2391,11 @@ export default function Home({ chapterId }: { chapterId?: number }) {
                         />
                         <ProjectTrackLink courseId={courseId} levelId={level.id} lessonTitle={level.title} compact />
                         {stage === 1 && <section className="stage-panel">
-                          <div className="beginner-note editable-course-content"><b>小白先看这里</b><p>{beginnerContent.text}</p>{contentEditor(level.id, "before-you-start", beginnerKey, [{ name: "text", label: "入门说明", value: beginnerContent.text, multiline: true }])}</div>
+                          <div className="beginner-note editable-course-content"><b>这一关要解决什么问题</b><p>{beginnerContent.text}</p>{contentEditor(level.id, "before-you-start", beginnerKey, [{ name: "text", label: "入门说明", value: beginnerContent.text, multiline: true }])}</div>
+                          {level.id === 1 && <><StockComparison /><StockPracticeDownload /></>}
                           <div className="glossary-grid">
                             {support.glossary.map((sourceItem, index) => {
-                              const contentKey = `${courseId}.level-${level.id}.glossary-${index + 1}`;
+                              const contentKey = `${lessonContentPrefix}.level-${level.id}.glossary-${index + 1}`;
                               const item = editableContent(contentKey, sourceItem);
                               return <article className="editable-glossary-card" key={`${level.id}-glossary-${index}`}>
                                 <button
@@ -2188,11 +2421,12 @@ export default function Home({ chapterId }: { chapterId?: number }) {
                           <button className="stage-continue" type="button" onClick={() => advanceStage(level.id, 1)}>概念看懂了，进入“看数据” →</button>
                         </section>}
                         {stage === 2 && <section className="stage-panel">
+                          {level.id === 3 && <><StockComparison /><StockPracticeDownload /></>}
                           <section className="example-panel">
                             <div className="stage-intro"><span>先看它长什么样</span><h4>{support.exampleTitle}</h4></div>
-                            <pre className="annotated-code"><code>{codeWithComments(support.example, support.walkthrough.map((text, index) => editableContent(`${courseId}.level-${level.id}.walkthrough-${index + 1}`, { text }).text), walkthroughAnchors["python-framework-example"][level.id - 1])}</code></pre>
+                            <pre className="annotated-code"><code>{codeWithComments(support.example, support.walkthrough.map((text, index) => editableContent(`${lessonContentPrefix}.level-${level.id}.walkthrough-${index + 1}`, { text }).text), walkthroughAnchors["python-framework-example"][level.id - 1])}</code></pre>
                             {support.walkthrough.map((text, index) => {
-                              const contentKey = `${courseId}.level-${level.id}.walkthrough-${index + 1}`;
+                              const contentKey = `${lessonContentPrefix}.level-${level.id}.walkthrough-${index + 1}`;
                               const step = editableContent(contentKey, { text });
                               return <span key={contentKey}>{contentEditor(level.id, "walkthrough", contentKey, [{ name: "text", label: `代码注释 ${index + 1}`, value: step.text, multiline: true }])}</span>;
                             })}
@@ -2203,20 +2437,20 @@ export default function Home({ chapterId }: { chapterId?: number }) {
                           <div className="chips">{level.skills.map((skill) => <span key={skill}>{skill}</span>)}</div>
                           <div className="objective editable-course-content"><b>本关目标</b><p>{objectiveContent.text}</p>{contentEditor(level.id, "objective", objectiveKey, [{ name: "text", label: "本关目标", value: objectiveContent.text, multiline: true }])}</div>
                           <div className="lesson-grid">
-                          <section>
+                          {canEditCourseContent && <section>
                             {level.lessons.map((text, index) => {
-                              const contentKey = `${courseId}.level-${level.id}.lesson-${index + 1}`;
+                              const contentKey = `${lessonContentPrefix}.level-${level.id}.lesson-${index + 1}`;
                               const lesson = editableContent(contentKey, { text });
                               return <span key={contentKey}>{contentEditor(level.id, "lesson", contentKey, [{ name: "text", label: `代码注释 ${index + 1}`, value: lesson.text, multiline: true }])}</span>;
                             })}
-                          </section>
-                          <aside className="ai-lens editable-course-content"><span>AI 审查镜</span><p>{aiLensContent.text}</p>{contentEditor(level.id, "ai-lens", aiLensKey, [{ name: "text", label: "AI 审查提示", value: aiLensContent.text, multiline: true }])}</aside>
+                          </section>}
+                          <aside className="ai-lens editable-course-content"><span>再试一次</span><p>{aiLensContent.text}</p>{contentEditor(level.id, "ai-lens", aiLensKey, [{ name: "text", label: "动手实验", value: aiLensContent.text, multiline: true }])}</aside>
                           </div>
                           <section className="answer-prerequisites">
-                            <div className="stage-intro"><span>写答案前必须会</span><h4>参考答案不会再突然出现没讲过的语法</h4></div>
+                            <div className="stage-intro"><span>写答案前必须会</span><h4>这次会用到的写法</h4></div>
                             <div>
                               {support.answerPrerequisites.map((sourceItem, index) => {
-                                const contentKey = `${courseId}.level-${level.id}.prerequisite-${index + 1}`;
+                                const contentKey = `${lessonContentPrefix}.level-${level.id}.prerequisite-${index + 1}`;
                                 const item = editableContent(contentKey, sourceItem);
                                 return <article className="editable-course-content" key={`${level.id}-prerequisite-${index}`}>
                                   <b>{item.title}</b><p>{item.explanation}</p><code>{item.example}</code>
@@ -2231,7 +2465,7 @@ export default function Home({ chapterId }: { chapterId?: number }) {
                           </section>
                           <div className="code-wrap interactive-code-wrap">
                           <div><span>PYTHON / YAML</span><i>带虚线的代码可以点击解释</i></div>
-                          <pre className="annotated-code"><code><InteractiveCode code={codeWithComments(level.code, level.lessons.map((text, index) => editableContent(`${courseId}.level-${level.id}.lesson-${index + 1}`, { text }).text), walkthroughAnchors[courseId][level.id - 1])} knowledge={knowledge} onOpen={setActiveKnowledge} /></code></pre>
+                          <pre className="annotated-code"><code><InteractiveCode code={codeWithComments(level.code, level.lessons.map((text, index) => editableContent(`${lessonContentPrefix}.level-${level.id}.lesson-${index + 1}`, { text }).text), walkthroughAnchors[courseId][level.id - 1])} knowledge={knowledge} onOpen={setActiveKnowledge} /></code></pre>
                           </div>
                           {supplementalKnowledge.length > 0 && (
                           <details className="compact-disclosure supplement-disclosure">
@@ -2288,15 +2522,19 @@ export default function Home({ chapterId }: { chapterId?: number }) {
                           </aside>}
                           <aside className="starter-policy" aria-label="项目练习填写说明">
                             <b>框架代码已经放进编辑器</b>
-                            <p>目录、字段、函数签名、测试入口和固定样例由课程提供。你只需要完成标有 <code>TODO（你来完成）</code> 的关键逻辑；已有个人草稿不会被自动覆盖，需要升级时可点击编辑器右上角的“恢复最新版框架”。</p>
+                            <p>完成 <code>TODO（你来完成）</code> 标注的部分。网页草稿和 VS Code 文件分别保存。如果还看到旧题，请先备份草稿，再点“恢复最新版起步代码”。</p>
                           </aside>
-                          <details className="help-panel compact-task-help">
-                            <summary>查看框架代码说明、验证方法与验收标准</summary>
-                            <div className="starter-wrap"><h4>编辑器默认框架（只修改 TODO）</h4><pre><code>{support.starter}</code></pre></div>
+                          <StockPracticeDownload />
+                          <p className="stock-save">{support.practiceFile
+                            ? <>在 VS Code 中把代码保存到 <code>{support.practiceFile}</code>，然后在终端运行本关命令。</>
+                            : "终章项目已按文件名拆好。把每段代码保存到分隔线上写明的文件中，运行测试会自动写入 JSON。"}</p>
                             <div className="verification-grid">
-                              <article className="verify-card"><span>怎么验证</span><code>{support.verifyCommand}</code></article>
-                              <article className="verify-card"><span>你应该看到</span><pre><code>{support.expected}</code></pre></article>
+                              <article className="verify-card"><span>在练习包根目录运行</span><code>{support.verifyCommand}</code></article>
+                              <article className="verify-card"><span>通过时会看到</span><pre><code>{support.expected}</code></pre></article>
                             </div>
+                          <details className="help-panel compact-task-help">
+                            <summary>查看起步代码与验收标准</summary>
+                            <div className="starter-wrap"><h4>编辑器默认框架（只修改 TODO）</h4><pre><code>{support.starter}</code></pre></div>
                             <div><b>验收标准</b><ul>{level.acceptance.map((item) => <li key={item}>{item}</li>)}</ul></div>
                           </details>
                           <Suspense fallback={<div className="editor-loading" role="status">正在启动 Python IDE 检查器…</div>}>
@@ -2343,11 +2581,11 @@ export default function Home({ chapterId }: { chapterId?: number }) {
                             {codexErrors[level.id] && <p className="grading-error" role="alert">{codexErrors[level.id]}</p>}
                           </section> : <>
                             {gradeSubmission && <ol className="grading-steps" aria-label="异步批改状态">
-                              {[
+                              {([
                                 [1, "待评判", "答案已保存"],
                                 [2, "评判中", "DeepSeek 正在检查"],
                                 [3, "已完成", "结果已回填"],
-                              ].map(([index, label, hint]) => <li className={`${gradeStatusIndex === index ? "active" : ""} ${gradeStatusIndex > index ? "done" : ""}`} key={label}>
+                              ] as const).map(([index, label, hint]) => <li className={`${gradeStatusIndex === index ? "active" : ""} ${gradeStatusIndex > index ? "done" : ""}`} key={label}>
                                 <b>{gradeStatusIndex > index ? "✓" : index}</b><span><strong>{label}</strong><small>{hint}</small></span>
                               </li>)}
                             </ol>}

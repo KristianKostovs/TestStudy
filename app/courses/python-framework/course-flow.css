@@ -522,3 +522,108 @@
 
 /* Keep explanatory comments readable on narrow lesson panels. */
 .stage-panel pre.annotated-code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The same stock project runs through the four Python chapters. */
+.stock-course .map-section > .section-heading h2 { font-size: 27px; }
+.stock-course .map-section > .section-heading > span,
+.stock-course .framework-prelude .framework-prelude-copy > span,
+.stock-course .chapter-grid .chapter-card > a,
+.stock-course .chapter-grid .chapter-card > div { font-size: 14px; }
+.stock-course .chapter-grid .chapter-card h3 { font-size: 21px; }
+.stock-course .stock-entry { display: flex; margin: 0 0 18px; }
+.stock-course .stock-entry a,
+.stock-course .stock-download a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 18px;
+  border-radius: 9px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-decoration: none;
+  background: #17644f;
+}
+.stock-course .stock-entry a:hover, .stock-course .stock-download a:hover { background: #103d32; }
+.stock-course .stock-download a { border: 1px solid #a6c5b8; background: white; color: #17644f; }
+.stock-course .stock-download a:hover { color: white; }
+.stock-course .stock-lessons { padding: 0 0 0 1.75em; margin: 8px 0 20px; list-style: decimal-leading-zero; }
+.stock-course .stock-lessons li { padding-left: 5px; color: #38443f; font-size: 14px; line-height: 1.9; }
+.stock-course .stock-lessons li::marker { font-weight: 700; color: #25765f; }
+.stock-course .chapter-card > p { flex: 0 1 auto; margin-bottom: 4px; color: #525f59; font-size: 14px; }
+.stock-course .chapter-card > div { margin-top: auto; }
+.stock-course .chapter-card.locked { opacity: 1; background: #fcfcfa; }
+.stock-course .chapter-card.locked .chapter-locked-label { color: #706f67; }
+.stock-course .lesson-grid { display: block; }
+.stock-course .lesson-grid .ai-lens { border-radius: 12px; overflow-wrap: anywhere; }
+.stock-course .lesson-grid .ai-lens p { font-size: 15px; }
+.stock-course .stock-download, .stock-course .stock-comparison {
+  margin: 18px 0 24px;
+  padding: clamp(16px, 2.5vw, 26px);
+  border: 1px solid #c9dcd2;
+  border-radius: 14px;
+  background: #f6faf7;
+  color: #213b32;
+  overflow-wrap: anywhere;
+}
+.stock-course .stock-download {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 24px;
+  align-items: center;
+}
+.stock-course .stock-download strong { font-size: 17px; }
+.stock-course .stock-download p, .stock-course .stock-comparison p, .stock-course .stock-save {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.75;
+  color: #455e54;
+}
+.stock-course .stock-save { overflow-wrap: anywhere; }
+.stock-course .stock-howto { grid-column: 1 / -1; min-width: 0; }
+.stock-course .stock-howto summary { cursor: pointer; color: #17644f; font-size: 14px; font-weight: 650; }
+.stock-course .stock-howto pre { padding: 16px; border-radius: 8px; white-space: pre-wrap; color: #edfff5; background: #122d24; }
+.stock-course .stock-howto code, .stock-course .stock-save code { padding: 0; color: inherit; background: none; font-size: .95em; }
+.stock-course .stock-comparison { background: white; }
+.stock-course .stock-comparison h4 { margin: 7px 0; color: #18382d; font-size: clamp(19px, 2vw, 24px); line-height: 1.4; }
+.stock-course .stock-kicker { font-size: 13px; font-weight: 720; color: #17644f; letter-spacing: .07em; }
+.stock-course .stock-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 15px; }
+.stock-course .stock-choices button {
+  padding: 10px 13px;
+  color: #215a49;
+  border: 1px solid #c1d6cc;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 650;
+  background: white;
+  cursor: pointer;
+}
+.stock-course .stock-choices button:hover { background: #edf5f0; }
+.stock-course .stock-choices button[aria-pressed="true"] { color: white; border-color: #17644f; background: #17644f; }
+.stock-course .stock-comparison table { width: 100%; table-layout: fixed; border-collapse: collapse; color: #68726e; font-size: 15px; }
+.stock-course .stock-comparison :is(th, td) { padding: 12px; border-bottom: 1px solid #dfe8e2; text-align: left; }
+.stock-course .stock-comparison th { color: #253e35; font-weight: 650; }
+.stock-course .stock-comparison thead th { background: #eff5f1; }
+.stock-course .stock-comparison th:first-child { width: 38%; }
+.stock-course .stock-comparison th code { color: #49665b; font-size: .85em; font-weight: 500; }
+.stock-course .stock-comparison th small { display: block; margin-top: 3px; font-size: .92em; font-weight: 400; color: #57675f; }
+.stock-course .stock-comparison .failed { color: #a44227; font-weight: 650; }
+.stock-course .stock-comparison .passed { color: #127456; font-weight: 650; }
+.stock-course .stock-result { padding: 18px 0; }
+.stock-course .stock-result strong { font: 650 16px/1.4 ui-monospace, Menlo, monospace; }
+.stock-course .stock-result > code { display: block; margin-top: 12px; padding: 13px 16px; border-radius: 9px; color: #e8fff4; background: #132e24; font-size: 14px; white-space: pre-wrap; }
+.stock-course .verification-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stock-course .verification-grid .verify-card :is(pre, code) { overflow-wrap: anywhere; white-space: pre-wrap; }
+@media (max-width: 680px) {
+  .stock-course .stock-download, .stock-course .verification-grid { grid-template-columns: minmax(0, 1fr); }
+  .stock-course .stock-entry a { width: 100%; }
+  .stock-course .stock-choices { display: grid; grid-template-columns: 1fr; }
+  .stock-course .stock-choices button { text-align: left; }
+  .stock-course .stock-comparison table { font-size: 13px; }
+  .stock-course .stock-comparison :is(th, td) { padding: 10px 4px; }
+  .stock-course .stock-comparison th:first-child { width: 36%; }
+  .stock-course .stock-comparison th code { display: block; margin-top: 2px; }
+  .stock-course .stock-comparison th small { font-size: 11px; line-height: 1.5; }
+}
