@@ -85,7 +85,8 @@ export function StockPracticeDownload() {
       <a href="/downloads/stock-pytest.zip" download>下载练习包 ZIP <span aria-hidden="true">↓</span></a>
       <details className="stock-howto">
         <summary>第一次用 VS Code 运行</summary>
-        <p>解压到新目录，用 VS Code 打开 <code>stock-pytest</code> 文件夹。打开终端，以下命令以 macOS 和 Python 3.12 为例。</p>
+        <p>用 VS Code 打开 <code>stock-pytest</code> 文件夹。如果已配好环境，在 macOS 终端运行 <code>source .venv/bin/activate</code> 即可开始。</p>
+        <p>第一次解压时，请用新目录保存项目。以下安装命令以 macOS 和 Python 3.12 为例。</p>
         <pre><code>{"python3.12 -m venv .venv\nsource .venv/bin/activate\npython -m pip install -r requirements.txt\npython runner.py"}</code></pre>
         <p>如果 <code>python3</code> 已经是 3.12，可用它替换第一行的 <code>python3.12</code>。Windows 命令见包内 README。看到“最终库存 15”和“步骤 3”就准备好了。</p>
         <p>每次只运行当前关的测试。网页草稿和本机文件分别保存，重新下载时请保留你写过的项目。</p>

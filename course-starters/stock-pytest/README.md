@@ -1,6 +1,8 @@
 # 用库存学 pytest
 
-在 VS Code 中打开解压后的 stock-pytest 文件夹。在这个目录打开终端，用 Python 3.12 创建虚拟环境。macOS 上如果 python3 已指向 3.12，可以用 python3 替换 python3.12。
+在 VS Code 中打开解压后的 stock-pytest 文件夹。在这个目录打开终端。如果本机项目已配好 .venv，运行 source .venv/bin/activate 后即可开始，无需再安装。
+
+第一次解压时，用 Python 3.12 创建虚拟环境。macOS 上如果 python3 已指向 3.12，可以用 python3 替换 python3.12。
 
     python3.12 -m venv .venv
     source .venv/bin/activate
@@ -26,5 +28,4 @@ Windows 下前两行分别用 py -3.12 -m venv .venv 和 .venv\Scripts\activate.
 
 ## 逐关练习
 
-打开网页“项目练习”标明的文件，按 TODO 补全并保存。网页草稿和本地文件分别保存。先只运行当前关的命令，其他关还有未完成的代码。两个 demo 要用上面的命令单独运行。
-
+打开网页“动手练”标明的文件，按 TODO 补全并保存。网页草稿和本地文件分别保存。先只运行当前关的命令，其他关还有未完成的代码。两个 demo 要用上面的命令单独运行。

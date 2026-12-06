@@ -43,9 +43,9 @@ for (const level of support.properties) {
     if (parts[0] || parts.length !== 11) throw new Error("终章的五个文件分隔符不完整");
     for (let i = 1; i < parts.length; i += 2) files[parts[i]] = parts[i + 1];
   }
-  files["README.md"] += "    # 第 " + level.name.getText(ast) + " 关\n    " + value(level.initializer, "verifyCommand") + "\n\n";
+  files["README.md"] += "\n    # 第 " + level.name.getText(ast) + " 关\n    " + value(level.initializer, "verifyCommand") + "\n";
 }
-files["README.md"] += "终章的文件已按路径拆好。完成十关后，运行 python -m pytest -q 可一次检查全部 22 条测试。\n";
+files["README.md"] += "\n终章的文件已按路径拆好。完成十关后，运行 python -m pytest -q 可一次检查全部 22 条测试。\n";
 for (const folder of ["requirements", "requirements/BOSS_01", "framework"]) files[folder + "/__init__.py"] = "";
 
 const output = new URL("public/downloads/stock-pytest.zip", root);
