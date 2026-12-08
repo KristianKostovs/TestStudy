@@ -7,7 +7,7 @@ import KnowledgeDialog from "../KnowledgeDialog";
 import { knowledgeOrigin } from "../knowledge-origin";
 import { useCourseContent } from "../useCourseContent";
 import CourseNotePanel from "./CourseNotePanel";
-import { StockComparison, StockPracticeDownload } from "./StockPractice";
+import { StockComparison, StockPractice } from "./StockPractice";
 import ProjectTrackLink from "../ProjectTrackLink";
 import { getChapterForLevel, getPythonCourseChapter, pythonCourseChapters } from "./chapter-data";
 import { referenceAnswers } from "./reference-answers";
@@ -2318,7 +2318,7 @@ export default function Home({ chapterId }: { chapterId?: number }) {
           <div className="stock-entry">
             <a href={nextLevelHref}>{nextLevel ? nextLevel.id === 1 ? "已完成积木，进入库存第 1 关" : "继续库存第 " + nextLevel.id + " 关" : "回顾库存测试"} <span aria-hidden="true">→</span></a>
           </div>
-          <StockPracticeDownload />
+          <StockPractice level={nextLevel ?? levels[0]} overview />
           <div className="chapter-grid">
             {pythonCourseChapters.map((chapter) => {
               const chapterCompleted = chapter.levelIds.filter((id) => completed.includes(id)).length;
@@ -2390,9 +2390,10 @@ export default function Home({ chapterId }: { chapterId?: number }) {
                           online={cloudSyncStatus !== "local"}
                         />
                         <ProjectTrackLink courseId={courseId} levelId={level.id} lessonTitle={level.title} compact />
+                        <StockPractice level={level} />
                         {stage === 1 && <section className="stage-panel">
                           <div className="beginner-note editable-course-content"><b>这一关要解决什么问题</b><p>{beginnerContent.text}</p>{contentEditor(level.id, "before-you-start", beginnerKey, [{ name: "text", label: "入门说明", value: beginnerContent.text, multiline: true }])}</div>
-                          {level.id === 1 && <><StockComparison /><StockPracticeDownload /></>}
+                          {level.id === 1 && <StockComparison />}
                           <div className="glossary-grid">
                             {support.glossary.map((sourceItem, index) => {
                               const contentKey = `${lessonContentPrefix}.level-${level.id}.glossary-${index + 1}`;
@@ -2421,7 +2422,7 @@ export default function Home({ chapterId }: { chapterId?: number }) {
                           <button className="stage-continue" type="button" onClick={() => advanceStage(level.id, 1)}>概念看懂了，进入“看数据” →</button>
                         </section>}
                         {stage === 2 && <section className="stage-panel">
-                          {level.id === 3 && <><StockComparison /><StockPracticeDownload /></>}
+                          {level.id === 3 && <StockComparison />}
                           <section className="example-panel">
                             <div className="stage-intro"><span>先看它长什么样</span><h4>{support.exampleTitle}</h4></div>
                             <pre className="annotated-code"><code>{codeWithComments(support.example, support.walkthrough.map((text, index) => editableContent(`${lessonContentPrefix}.level-${level.id}.walkthrough-${index + 1}`, { text }).text), walkthroughAnchors["python-framework-example"][level.id - 1])}</code></pre>
@@ -2494,7 +2495,7 @@ export default function Home({ chapterId }: { chapterId?: number }) {
                           </aside>}
                           {hostedTutor ? <aside className="model-setup-notice local-codex-notice" role="status">
                             <b><i /> DeepSeek 在线助教已启用</b>
-                            <p>无需连接本机服务。可以直接即时批改、追问“为什么错”或只要一点提示；答案、结果和对话会随账号同步。</p>
+                            <p>网页批改使用下方编辑器里的答案，可以直接追问或请求提示。答案、结果和对话会随账号同步。</p>
                           </aside> : localCodexStatus === "ready" ? <aside className="model-setup-notice local-codex-notice" role="status">
                             <b><i /> 本机 Codex 已连接</b>
                             <p>当前是本机学习模式，聊天框会使用本机已登录的 Codex。</p>
@@ -2524,10 +2525,9 @@ export default function Home({ chapterId }: { chapterId?: number }) {
                             <b>框架代码已经放进编辑器</b>
                             <p>完成 <code>TODO（你来完成）</code> 标注的部分。网页草稿和 VS Code 文件分别保存。如果还看到旧题，请先备份草稿，再点“恢复最新版起步代码”。</p>
                           </aside>
-                          <StockPracticeDownload />
                           <p className="stock-save">{support.practiceFile
-                            ? <>在 VS Code 中把代码保存到 <code>{support.practiceFile}</code>，然后在终端运行本关命令。</>
-                            : "终章项目已按文件名拆好。把每段代码保存到分隔线上写明的文件中，运行测试会自动写入 JSON。"}</p>
+                            ? <>用 VS Code 练习时，保存 <code>{support.practiceFile}</code> 后点击上方“运行本关验证”，也可在终端执行以下命令。</>
+                            : "用上方本机练习入口分别打开配置、适配器和测试文件。全部保存后运行本关验证，测试会自动写入 JSON。"}</p>
                             <div className="verification-grid">
                               <article className="verify-card"><span>在练习包根目录运行</span><code>{support.verifyCommand}</code></article>
                               <article className="verify-card"><span>通过时会看到</span><pre><code>{support.expected}</code></pre></article>

@@ -1,10 +1,11 @@
 import { execFile, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import frameworkBlocks from "../course-starters/python-framework-blocks/metadata.json" with { type: "json" };
+import stockLessons from "../config/stock-pytest.json" with { type: "json" };
 import qualityLab from "../config/quality-lab.json" with { type: "json" };
 
 const runCodeCli = promisify(execFile);
@@ -25,8 +26,22 @@ const frameworkBlockExercises = Object.fromEntries(frameworkBlocks.map(({ id, fi
   }),
 ]));
 
+const stockExercises = Object.fromEntries(stockLessons.flatMap((lesson, index) =>
+  [lesson, ...lesson.extraFiles].map(({ exerciseId, file }) => [exerciseId, Object.freeze({
+    title: `库存 pytest 第 ${index + 1} 关`,
+    directory: "stock-pytest",
+    source: resolve(projectDir, "public/downloads/stock-pytest.zip"),
+    archive: true,
+    practiceFile: file,
+    needsPytest: true,
+    verifyArgs: lesson.verifyArgs,
+    focusTodo: true,
+  })]),
+));
+
 const exerciseRegistry = Object.freeze({
   ...frameworkBlockExercises,
+  ...stockExercises,
   "python-agent-level-08": Object.freeze({
     title: "Python → Agent 第 8 关：工单查询助手环境",
     source: resolve(projectDir, "course-starters", "python-agent-level-08"),
@@ -48,10 +63,28 @@ const exerciseRegistry = Object.freeze({
 });
 
 function requireExercise(exerciseId) {
+  if (!Object.hasOwn(exerciseRegistry, exerciseId)) throw new Error("未登记的课程项目");
   const exercise = exerciseRegistry[exerciseId];
-  if (!exercise) throw new Error("未登记的课程项目");
   if (!existsSync(exercise.source)) throw new Error("课程项目骨架不存在，请先更新学习平台");
   return exercise;
+}
+
+// Use the very same starter ZIP as the site. An existing learner directory is
+// never a destination for extraction, even if a previous file is missing.
+function createFromArchive(exercise, safeRoot, workspacePath) {
+  const staging = mkdtempSync(join(safeRoot, ".stock-pytest-"));
+  try {
+    const result = spawnSync(process.platform === "win32" ? "python" : "python3",
+      ["-I", "-m", "zipfile", "-e", exercise.source, staging], { timeout: 20_000 });
+    if (result.error?.code === "ENOENT") throw new Error("创建库存项目需要 Python 3。也可以先下载 ZIP 手动解压。");
+    const extracted = join(staging, exercise.directory);
+    if (result.status !== 0 || !existsSync(join(extracted, exercise.practiceFile))) {
+      throw new Error("库存练习包解压失败，请更新本机 TestStudy 后重试。");
+    }
+    renameSync(extracted, workspacePath);
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 export function materializeExercise(exerciseId, workspaceRoot = defaultWorkspaceRoot) {
@@ -61,7 +94,10 @@ export function materializeExercise(exerciseId, workspaceRoot = defaultWorkspace
   if (workspacePath !== join(safeRoot, exercise.directory)) throw new Error("课程工作区路径无效");
   mkdirSync(safeRoot, { recursive: true });
   const created = !existsSync(workspacePath);
-  if (created) cpSync(exercise.source, workspacePath, { recursive: true, errorOnExist: true });
+  if (created) {
+    if (exercise.archive) createFromArchive(exercise, safeRoot, workspacePath);
+    else cpSync(exercise.source, workspacePath, { recursive: true, errorOnExist: true });
+  }
   return { exercise, workspacePath, created };
 }
 
@@ -94,15 +130,17 @@ export async function openExercise(exerciseId, workspaceRoot = defaultWorkspaceR
     throw new Error(`缺少本关练习文件 ${exercise.practiceFile}，请从课程 ZIP 恢复这个文件后重试。`);
   }
   const functionName = exercise.symbol?.split(".").at(-1);
-  const line = functionName ? readFileSync(filePath, "utf8").split(/\r?\n/)
-    .findIndex((text) => text.trimStart().startsWith(`def ${functionName}(`)) + 1 : 0;
+  const lines = functionName || exercise.focusTodo ? readFileSync(filePath, "utf8").split(/\r?\n/) : [];
+  const line = exercise.focusTodo
+    ? Math.max(1, lines.findIndex((text) => /#\s*TODO\b/.test(text)) + 1)
+    : lines.findIndex((text) => text.trimStart().startsWith(`def ${functionName}(`)) + 1;
   await launchEditor(line ? [workspacePath, "--goto", `${filePath}:${line}:1`] : [workspacePath, filePath]);
   return {
     ok: true,
     created,
     title: exercise.title,
     workspacePath,
-    message: `已在 VS Code 打开本关练习 ${exercise.practiceFile}${line ? ` · ${exercise.symbol}` : ""}。项目目录`,
+    message: `已在 VS Code 打开本关练习 ${exercise.practiceFile}${exercise.symbol ? ` · ${exercise.symbol}` : line ? ` · 第 ${line} 行` : ""}。项目目录`,
   };
 }
 

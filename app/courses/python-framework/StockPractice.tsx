@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import stockLessons from "../../../config/stock-pytest.json";
+import WorkspacePractice from "../WorkspacePractice";
 
 const runs = [
   {
@@ -68,28 +70,44 @@ export function StockComparison() {
       </div>
       <details className="stock-howto">
         <summary>在本机复现这三次结果</summary>
-        <p>在下方下载练习包并安装依赖。运行 <code>python demo_loop.py</code>，再运行第 ① 步的 pytest 命令。两者会遇到同一个错误。</p>
+        <p>在上方点“在 VS Code 中打开”，在项目终端激活虚拟环境。运行 <code>python demo_loop.py</code>，再运行第 ① 步的 pytest 命令。两者会遇到同一个错误。</p>
         <p>把 <code>demo_data.py</code> 最后一行的 9 改成 8 并保存。在同一目录依次运行第 ②、③ 步的命令。演示数据与通关作业分开保存。</p>
       </details>
     </section>
   );
 }
 
-export function StockPracticeDownload() {
+export function StockPractice({ level, overview = false }: {
+  level: { id: number; title: string };
+  overview?: boolean;
+}) {
+  const lesson = stockLessons[level.id - 1];
+  const label = `第 ${level.id} 关 · ${level.title}`;
   return (
-    <aside className="stock-download" aria-label="库存练习包">
-      <div>
-        <strong>库存练习包 · 十关共用</strong>
-        <p>内含第 8 块的完整 Runner、三条演示用例和每关的起步文件。无需数据库或真实接口。</p>
-      </div>
-      <a href="/downloads/stock-pytest.zip" download>下载练习包 ZIP <span aria-hidden="true">↓</span></a>
+    <aside className="stock-download" aria-label="库存项目本机练习">
+      <WorkspacePractice
+        key={lesson.exerciseId}
+        config={{
+          exerciseId: lesson.exerciseId,
+          projectName: "stock-pytest",
+          title: overview ? "库存练习包 · 十关共用" : `第 ${level.id} 关 · 本机练习`,
+          requirement: overview ? label : "打开本关文件，完成 TODO 并保存，再运行本关验证。",
+          exerciseFile: lesson.file,
+          extraFiles: lesson.extraFiles,
+        }}
+        downloadHref="/downloads/stock-pytest.zip"
+      />
+      <p className="stock-separate">{overview
+        ? "直接打开会复用本机项目，首次使用会创建一份。ZIP 是同一套起步代码，不含个人修改。"
+        : "验证只读取 VS Code 已保存的本机文件。网页草稿和在线批改单独保存。"}</p>
       <details className="stock-howto">
-        <summary>第一次用 VS Code 运行</summary>
-        <p>用 VS Code 打开 <code>stock-pytest</code> 文件夹。如果已配好环境，在 macOS 终端运行 <code>source .venv/bin/activate</code> 即可开始。</p>
-        <p>第一次解压时，请用新目录保存项目。以下安装命令以 macOS 和 Python 3.12 为例。</p>
+        <summary>第一次运行或使用 ZIP</summary>
+        <p>点击“在 VS Code 中打开”会定位到本关的 TODO。连接器会优先用项目里的 <code>.venv</code> 运行 pytest，已配好环境可以直接点“运行本关验证”。</p>
+        <p>如果手动下载 ZIP，请解压到新目录，用 VS Code 打开 <code>stock-pytest</code>。网页按钮只操作连接器管理的项目，其他目录请用终端验证。</p>
+        <p>首次安装依赖时，在项目终端执行以下命令。这里以 macOS 和 Python 3.12 为例。</p>
         <pre><code>{"python3.12 -m venv .venv\nsource .venv/bin/activate\npython -m pip install -r requirements.txt\npython runner.py"}</code></pre>
         <p>如果 <code>python3</code> 已经是 3.12，可用它替换第一行的 <code>python3.12</code>。Windows 命令见包内 README。看到“最终库存 15”和“步骤 3”就准备好了。</p>
-        <p>每次只运行当前关的测试。网页草稿和本机文件分别保存，重新下载时请保留你写过的项目。</p>
+        <p>下次用终端练习时，先运行 <code>source .venv/bin/activate</code>。每次只运行当前关的测试，其他关还有待完成的代码。</p>
       </details>
     </aside>
   );

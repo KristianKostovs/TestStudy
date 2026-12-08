@@ -1,4 +1,4 @@
-import { readFile, mkdir } from "node:fs/promises";
+import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -23,6 +23,7 @@ function value(node, key) {
 }
 
 const files = {};
+const exercises = [];
 for (const name of ["README.md", "requirements.txt", ".gitignore", "stock_cases.py", "demo_data.py", "demo_loop.py", "demo_pytest.py"]) {
   files[name] = await read("course-starters/stock-pytest/" + name);
 }
@@ -34,16 +35,32 @@ files[".vscode/settings.json"] = JSON.stringify({
 }, null, 2);
 
 for (const level of support.properties) {
+  const number = Number(level.name.getText(ast));
   const name = value(level.initializer, "practiceFile");
   const starter = value(level.initializer, "starter");
+  const command = value(level.initializer, "verifyCommand");
+  const match = /^python -m pytest (-q|-v) ((?:tests\/)?test_\w+\.py)( --junitxml=inventory\.xml)?$/.exec(command);
+  if (number !== exercises.length + 1 || !match || (name && name !== match[2])) {
+    throw new Error("本关的练习文件与 pytest 命令不一致 " + number);
+  }
+  const exerciseId = "stock-pytest-" + String(number).padStart(2, "0");
+  const extraFiles = [];
   if (name) {
     files[name] = starter;
   } else {
     const parts = starter.split(/^# ===== (.+?) =====\n/gm);
     if (parts[0] || parts.length !== 11) throw new Error("终章的五个文件分隔符不完整");
-    for (let i = 1; i < parts.length; i += 2) files[parts[i]] = parts[i + 1];
+    for (let i = 1; i < parts.length; i += 2) {
+      const file = parts[i];
+      files[file] = parts[i + 1];
+      if (file !== match[2] && /\.(py|yaml)$/.test(file)) {
+        extraFiles.push({ exerciseId: exerciseId + "-" + file.split("/").at(-1).split(".")[0], file });
+      }
+    }
   }
-  files["README.md"] += "\n    # 第 " + level.name.getText(ast) + " 关\n    " + value(level.initializer, "verifyCommand") + "\n";
+  if (!files[match[2]]) throw new Error("练习包缺少本关测试文件 " + match[2]);
+  exercises.push({ exerciseId, file: match[2], verifyArgs: command.split(" ").slice(1), extraFiles });
+  files["README.md"] += "\n    # 第 " + number + " 关\n    " + command + "\n";
 }
 files["README.md"] += "\n终章的文件已按路径拆好。完成十关后，运行 python -m pytest -q 可一次检查全部 22 条测试。\n";
 for (const folder of ["requirements", "requirements/BOSS_01", "framework"]) files[folder + "/__init__.py"] = "";
@@ -64,3 +81,5 @@ const zip = spawnSync("python3", ["-c", [
   "        archive.writestr(entry, (content.rstrip() + '\\n').encode('utf-8'), zipfile.ZIP_DEFLATED)",
 ].join("\n"), fileURLToPath(output)], { input: JSON.stringify(files), encoding: "utf8" });
 if (zip.status !== 0) throw new Error(zip.stderr || zip.error?.message);
+// 网页和连接器共用同一份清单。浏览器只发送登记过的项目 ID。
+await writeFile(new URL("config/stock-pytest.json", root), JSON.stringify(exercises, null, 2) + "\n");

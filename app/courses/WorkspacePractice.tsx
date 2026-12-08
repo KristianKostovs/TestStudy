@@ -13,42 +13,64 @@ export type WorkspacePracticeConfig = {
   symbol?: string;
   verification?: string;
   expectedError?: string;
+  projectName?: string;
+  extraFiles?: { exerciseId: string; file: string }[];
 };
+
+type BridgeStatus = "checking" | "offline" | "outdated" | "ready";
 
 export default function WorkspacePractice({ config, downloadHref, onVerification }: {
   config: WorkspacePracticeConfig;
   downloadHref?: string;
   onVerification?: (passed: boolean) => void;
 }) {
-  const [bridgeReady, setBridgeReady] = useState<boolean | null>(null);
+  const [bridge, setBridge] = useState<BridgeStatus>("checking");
+  const [attempt, setAttempt] = useState(0);
   const [pending, setPending] = useState<"open" | "run" | null>(null);
   const [message, setMessage] = useState("");
   const [result, setResult] = useState<VerificationResult | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 2500);
-    fetch(`${bridgeOrigin}/health`, { cache: "no-store", signal: controller.signal })
-      .then((response) => response.json())
-      .then((health) => setBridgeReady(health.workspaceBridge === true))
-      .catch(() => setBridgeReady(false))
+    let active = true;
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    fetch(`${bridgeOrigin}/workspace/status?exerciseId=${encodeURIComponent(config.exerciseId)}`, {
+      cache: "no-store", signal: controller.signal,
+    })
+      .then(async (response) => {
+        const status = await response.json();
+        if (!active) return;
+        if (response.ok && status.exerciseId === config.exerciseId) setBridge("ready");
+        else if (status.error === "未登记的课程项目" || response.status === 404) setBridge("outdated");
+        else {
+          setMessage(status.error ?? "无法读取本机项目状态");
+          setBridge("offline");
+        }
+      })
+      .catch(() => { if (active) setBridge("offline"); })
       .finally(() => window.clearTimeout(timeout));
-    return () => { window.clearTimeout(timeout); controller.abort(); };
-  }, [config.exerciseId]);
+    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
+  }, [config.exerciseId, attempt]);
 
-  async function invoke(action: "open" | "run") {
+  function reconnect() {
+    setMessage("");
+    setBridge("checking");
+    setAttempt((value) => value + 1);
+  }
+
+  async function invoke(action: "open" | "run", exerciseId = config.exerciseId) {
     setPending(action); setMessage("");
     if (action === "run") setResult(null);
     try {
       const response = await fetch(`${bridgeOrigin}/workspace/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ exerciseId: config.exerciseId }),
+        body: JSON.stringify({ exerciseId }),
       });
       const payload = await response.json();
-      setBridgeReady(true);
       if (!response.ok) {
-        setMessage(payload.error === "未登记的课程项目" ? "请更新本机 TestStudy 并重启课程连接器，再打开这项练习。" : payload.error ?? "本地课程项目操作失败");
+        if (payload.error === "未登记的课程项目") setBridge("outdated");
+        else setMessage(payload.error ?? "本地课程项目操作失败");
         return;
       }
       if (action === "open") setMessage(`${payload.message}：${payload.workspacePath}`);
@@ -57,9 +79,8 @@ export default function WorkspacePractice({ config, downloadHref, onVerification
         setResult({ ...payload, ok: passed } as VerificationResult);
         onVerification?.(passed);
       } else setMessage("连接器返回的结果与本关不符，请重新运行。");
-    } catch (error) {
-      setBridgeReady(false);
-      setMessage(error instanceof Error ? error.message : "无法连接本地课程项目");
+    } catch {
+      setBridge("offline");
     } finally {
       setPending(null);
     }
@@ -67,8 +88,16 @@ export default function WorkspacePractice({ config, downloadHref, onVerification
 
   const failure = result?.exerciseId === config.exerciseId
     ? explainVerification(result, config.exerciseFile, config.expectedError) : undefined;
+  const disabled = pending !== null || bridge !== "ready";
   return <section className="workspace-practice" aria-label={config.exerciseFile ? `${config.title} · 本机练习` : "可运行项目技术样板"}>
-    {config.exerciseFile ? <>
+    {config.projectName ? <>
+      <div className="workspace-practice-heading">
+        <strong>{config.title}</strong>
+        {bridge === "ready" && <span>本机已连接</span>}
+      </div>
+      <p className="workspace-task">{config.requirement}</p>
+      <p className="workspace-file"><code>{config.projectName + "/" + config.exerciseFile}</code></p>
+    </> : config.exerciseFile ? <>
       <p className="workspace-task">{config.requirement}</p>
       <p className="workspace-file">在 VS Code 中修改 <code>{config.exerciseFile}</code>{config.symbol && <> 里的 <code>{config.symbol}</code></>}，保存后运行验证。</p>
     </> : <>
@@ -81,12 +110,23 @@ export default function WorkspacePractice({ config, downloadHref, onVerification
       </ol>
     </>}
     <div className="workspace-actions">
-      <button type="button" disabled={pending !== null || bridgeReady === false} onClick={() => void invoke("open")}>{pending === "open" ? "正在打开…" : "在 VS Code 中打开"}</button>
-      <button type="button" disabled={pending !== null || bridgeReady === false} onClick={() => void invoke("run")}>{pending === "run" ? "正在运行…" : "运行本关验证"}</button>
+      <button type="button" disabled={disabled} onClick={() => void invoke("open")}>{pending === "open" ? "正在打开…" : "在 VS Code 中打开"}</button>
+      <button type="button" disabled={disabled} onClick={() => void invoke("run")}>{pending === "run" ? "正在运行…" : "运行本关验证"}</button>
       {downloadHref && <a href={downloadHref} download>下载 ZIP 备用</a>}
     </div>
-    {bridgeReady === null && <p className="workspace-status">正在检查本地课程连接器…</p>}
-    {bridgeReady === false && <div className="workspace-offline"><strong>本地课程连接器尚未运行</strong><p>先在 TestStudy 仓库双击“启动本地Codex学习站.command”，再刷新页面。你仍可下载 ZIP 手动打开。</p></div>}
+    {!!config.extraFiles?.length && <div className="workspace-related">
+      <b>在 VS Code 中打开本关其他文件</b>
+      {config.extraFiles.map((target) => <button type="button" key={target.exerciseId} disabled={disabled}
+        onClick={() => void invoke("open", target.exerciseId)}>{target.file}</button>)}
+    </div>}
+    {bridge === "checking" && <p className="workspace-status" role="status">正在检查本地课程连接器…</p>}
+    {(bridge === "offline" || bridge === "outdated") && <div className="workspace-offline" role="status">
+      <strong>{bridge === "outdated" ? "本机连接器还不支持这项练习" : "尚未连上本地课程连接器"}</strong>
+      <p>{bridge === "outdated"
+        ? "更新本机 TestStudy，关闭旧学习站后重新双击“启动本地Codex学习站.command”。"
+        : "在本机 TestStudy 文件夹里双击“启动本地Codex学习站.command”。如果已经启动，请允许浏览器访问本地网络。"} 也可以下载 ZIP 手动练习。</p>
+      <button type="button" onClick={reconnect}>重新检测连接</button>
+    </div>}
     {message && <p className="workspace-status" role="status">{message}</p>}
     {result?.exerciseId === config.exerciseId && <div className={`workspace-evidence ${result.ok ? "passed" : "failed"}`} role="status">
       <strong>{failure?.title ?? "✓ 真实测试已通过"}</strong>

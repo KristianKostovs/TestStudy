@@ -240,9 +240,15 @@ test("Python 课程拆成总览与四个独立章节页面", async () => {
   const overview = await (await render("/courses/python-framework")).text();
   assert.match(overview, /已完成积木，进入库存第 1 关/);
   assert.match(overview, /href="\/downloads\/stock-pytest\.zip"/);
+  assert.match(overview, /stock-pytest\/test_01_stock\.py/);
+  assert.match(overview, /在 VS Code 中打开/);
+  assert.match(overview, /运行本关验证/);
   assert.match(overview, /库存清零与服务故障的完整回归/);
   const first = await (await render("/courses/python-framework/chapters/1")).text();
   assert.match(first, /把库存脚本变成第一条测试/);
+  assert.match(first, /stock-pytest\/test_01_stock\.py/);
+  assert.match(first, /在 VS Code 中打开/);
+  assert.match(first, /下载 ZIP 备用/);
   assert.match(first, /第一条失败，后两条还会跑吗/);
   assert.match(first, /10 → 8 → 13 → 15/);
   assert.match(first, /1 failed, 2 passed/);

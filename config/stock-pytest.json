@@ -1,0 +1,126 @@
+[
+  {
+    "exerciseId": "stock-pytest-01",
+    "file": "test_01_stock.py",
+    "verifyArgs": [
+      "-m",
+      "pytest",
+      "-q",
+      "test_01_stock.py"
+    ],
+    "extraFiles": []
+  },
+  {
+    "exerciseId": "stock-pytest-02",
+    "file": "test_level_02.py",
+    "verifyArgs": [
+      "-m",
+      "pytest",
+      "-q",
+      "test_level_02.py"
+    ],
+    "extraFiles": []
+  },
+  {
+    "exerciseId": "stock-pytest-03",
+    "file": "test_03_cases.py",
+    "verifyArgs": [
+      "-m",
+      "pytest",
+      "-v",
+      "test_03_cases.py"
+    ],
+    "extraFiles": []
+  },
+  {
+    "exerciseId": "stock-pytest-04",
+    "file": "test_04_result.py",
+    "verifyArgs": [
+      "-m",
+      "pytest",
+      "-q",
+      "test_04_result.py"
+    ],
+    "extraFiles": []
+  },
+  {
+    "exerciseId": "stock-pytest-05",
+    "file": "test_05_fixture.py",
+    "verifyArgs": [
+      "-m",
+      "pytest",
+      "-q",
+      "test_05_fixture.py"
+    ],
+    "extraFiles": []
+  },
+  {
+    "exerciseId": "stock-pytest-06",
+    "file": "test_06_schema.py",
+    "verifyArgs": [
+      "-m",
+      "pytest",
+      "-q",
+      "test_06_schema.py"
+    ],
+    "extraFiles": []
+  },
+  {
+    "exerciseId": "stock-pytest-07",
+    "file": "test_07_dispatch.py",
+    "verifyArgs": [
+      "-m",
+      "pytest",
+      "-q",
+      "test_07_dispatch.py"
+    ],
+    "extraFiles": []
+  },
+  {
+    "exerciseId": "stock-pytest-08",
+    "file": "test_08_http.py",
+    "verifyArgs": [
+      "-m",
+      "pytest",
+      "-q",
+      "test_08_http.py"
+    ],
+    "extraFiles": []
+  },
+  {
+    "exerciseId": "stock-pytest-09",
+    "file": "test_09_provider.py",
+    "verifyArgs": [
+      "-m",
+      "pytest",
+      "-q",
+      "test_09_provider.py"
+    ],
+    "extraFiles": []
+  },
+  {
+    "exerciseId": "stock-pytest-10",
+    "file": "tests/test_boss_mock.py",
+    "verifyArgs": [
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_boss_mock.py",
+      "--junitxml=inventory.xml"
+    ],
+    "extraFiles": [
+      {
+        "exerciseId": "stock-pytest-10-requirement_cases",
+        "file": "requirements/BOSS_01/requirement_cases.yaml"
+      },
+      {
+        "exerciseId": "stock-pytest-10-adapters",
+        "file": "requirements/BOSS_01/adapters.py"
+      },
+      {
+        "exerciseId": "stock-pytest-10-runner",
+        "file": "framework/runner.py"
+      }
+    ]
+  }
+]

@@ -26,11 +26,17 @@ const { codeWithComments, walkthroughAnchors } = await import(`data:text/javascr
 
 test('正课验证命令使用编辑器标示的文件，项目关命令指向骨架中的测试', async () => {
   const support = await sourceConstant('../app/courses/python-framework/PythonCourseClient.tsx', 'supportByLevel', { referenceAnswers: {} });
-  for (const lesson of Object.values(support)) {
+  const registry = JSON.parse(await readFile(new URL('../config/stock-pytest.json', import.meta.url), 'utf8'));
+  for (const [i, lesson] of Object.values(support).entries()) {
     const files = lesson.practiceFile ? [lesson.practiceFile] : Array.from(lesson.starter.matchAll(/^# ===== (.+?) =====$/gm), (match) => match[1]);
     const commandFiles = lesson.verifyCommand.match(/[\w./-]+\.py\b/g);
     assert.ok(commandFiles?.length);
     for (const name of commandFiles) assert.ok(files.includes(name), name);
+    const target = registry[i];
+    assert.equal(target.exerciseId, 'stock-pytest-' + String(i + 1).padStart(2, '0'));
+    assert.equal(target.file, commandFiles[0]);
+    assert.equal('python ' + target.verifyArgs.join(' '), lesson.verifyCommand);
+    assert.deepEqual(target.extraFiles.map(({ file }) => file), files.filter(name => name !== target.file && !name.endsWith('.json')));
   }
 });
 

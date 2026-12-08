@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -97,6 +97,8 @@ test("本地项目桥只创建登记过的课程项目，并保留已有练习",
       "python-framework-block-06",
       "python-framework-block-07",
       "python-framework-block-08",
+      ...Array.from({ length: 10 }, (_, i) => "stock-pytest-" + String(i + 1).padStart(2, "0")),
+      "stock-pytest-10-requirement_cases", "stock-pytest-10-adapters", "stock-pytest-10-runner",
       "python-agent-level-08",
       "quality-lab-summary", "quality-lab-inventory", "quality-lab-classification", "quality-lab-gate", "quality-lab-metrics",
     ]);
@@ -130,6 +132,60 @@ test("本地项目桥只创建登记过的课程项目，并保留已有练习",
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("库存十关使用 ZIP 里的同一项目，VS Code 逐关定位 TODO，保留已有文件", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "stock-editor-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const lessons = JSON.parse(readFileSync(new URL("../config/stock-pytest.json", import.meta.url), "utf8"));
+  const launch = t.mock.fn();
+  const workspace = join(root, "stock-pytest");
+  assert.equal(lessons.length, 10);
+  for (const [index, lesson] of lessons.entries()) {
+    for (const target of [lesson, ...lesson.extraFiles]) {
+      const opened = await openExercise(target.exerciseId, root, launch);
+      assert.equal(opened.created, index === 0);
+      assert.equal(opened.workspacePath, workspace);
+      const file = join(workspace, target.file);
+      const lines = readFileSync(file, "utf8").split("\n");
+      const todo = lines.findIndex((line) => line.includes("# TODO")) + 1;
+      assert.ok(todo || target.file === "framework/runner.py", target.file);
+      assert.deepEqual(launch.mock.calls.at(-1).arguments, [[workspace, "--goto", file + ":" + (todo || 1) + ":1"]]);
+      assert.match(opened.message, /已在 VS Code 打开/);
+      assert.equal(workspaceHealth(target.exerciseId, root).created, true);
+    }
+  }
+  assert.equal(launch.mock.callCount(), 13);
+  const first = join(workspace, "test_01_stock.py");
+  const myWork = "# 我的练习\ndef test_saved():\n    assert 10 - 2 == 8\n";
+  writeFileSync(first, myWork);
+  const again = await openExercise("stock-pytest-01", root, launch);
+  assert.equal(again.created, false);
+  assert.equal(readFileSync(first, "utf8"), myWork);
+  assert.deepEqual(launch.mock.calls.at(-1).arguments, [[workspace, "--goto", first + ":1:1"]]);
+  rmSync(join(workspace, "test_level_02.py"));
+  await assert.rejects(openExercise("stock-pytest-02", root, launch), /缺少本关练习文件/);
+  await assert.rejects(openExercise("stock-pytest-01/../../private", root, launch), /未登记/);
+  assert.equal(readFileSync(first, "utf8"), myWork);
+  assert.equal(launch.mock.callCount(), 14);
+});
+
+test("单关 pytest 只读取当前关保存的代码，其他未完成练习不影响它", (t) => {
+  if (spawnSync("python3", ["-c", "import pytest"]).status !== 0) return t.skip("需要 pytest");
+  const root = mkdtempSync(join(tmpdir(), "stock-check-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const id = "stock-pytest-01";
+  const { workspacePath } = materializeExercise(id, root);
+  const first = runExerciseVerification(id, root);
+  assert.equal(first.exitCode, 1, first.stderr);
+  assert.match(first.stdout, /test_01_stock.py:\d+: NotImplementedError/);
+  writeFileSync(join(workspacePath, "test_01_stock.py"),
+    "from runner import run_flow\nfrom stock_cases import make_cases\n\ndef test_saved():\n    assert run_flow(make_cases()['chain'])['available'] == 15\n");
+  const fixed = runExerciseVerification(id, root);
+  assert.equal(fixed.exitCode, 0, fixed.stdout + fixed.stderr);
+  assert.match(fixed.command, /-m pytest -q test_01_stock\.py$/);
+  assert.match(fixed.stdout, /1 passed/);
+  assert.equal(runExerciseVerification("stock-pytest-02", root).exitCode, 1);
 });
 
 test("五项职业练习定位学员文件中的对应函数，并只运行本项测试", async (t) => {
